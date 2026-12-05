@@ -28,4 +28,11 @@ La présence du Wi-Fi est détectée indépendamment de la validation Internet. 
 - Réglages Wi-Fi ouverts par le bouton ; service de retour et fenêtre superposée actifs avec l'autorisation prévue.
 - Alarme Android `MIDNIGHT_UPDATE` présente, réglée à minuit selon `America/Toronto` (l'affichage de `dumpsys` utilise le fuseau système).
 
-Le contrôle après connexion et redémarrage doit comparer les compteurs de photos, confirmer la consommation de la préparation à usage unique et revérifier l'alarme. Une alarme programmée et une vérification du canal public ne constituent pas une preuve d'installation d'une nouvelle version pendant la nuit. Aucun essai ne doit déclencher une diffusion globale.
+## Première connexion et état final du cadre
+
+- Connexion Wi-Fi testée par le propriétaire. L'enrôlement est confirmé et la préparation à usage unique a été consommée.
+- Les 45 photos attribuées ont été reçues : manifeste local 45, fichiers JPEG locaux 45, aucun fichier manquant. Les accès chiffrés sont relus depuis le stockage par le diagnostic USB.
+- Recherche du canal public effectuée avec succès, mode géré actif. Le propriétaire a ensuite retiré le Wi-Fi ; la lecture USB finale confirme les 45 photos et l'association persistante avec le Wi-Fi déconnecté.
+- Le cadre a ensuite été débranché. Le démarrage à froid après installation et une installation nocturne effective n'ont pas été observés pendant cet essai. L'application HOME, le récepteur de démarrage et l'alarme ont été vérifiés, ce qui reste distinct d'un essai nocturne complet.
+
+Le contrôle GitHub utilise un manifeste fictif uniquement dans `web/dist` pendant les tests émulateurs. Les APK de production ne sont pas versionnés ; leur absence dans un checkout propre ne doit pas faire retourner la page HTML à la place du manifeste de test.

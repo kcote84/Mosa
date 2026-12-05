@@ -21,6 +21,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Préparer le manifeste de mise à jour pour les émulateurs
+        # Release APKs are private build artifacts; a clean checkout needs an isolated test manifest.
+        run: |
+          mkdir -p web/dist/updates
+          cp tests/fixtures/frame-release.json web/dist/updates/frame.json
       - run: npm install --global firebase-tools@15.11.0
       - name: Parcours API dans les émulateurs
         run: firebase emulators:exec --project demo-mosa --only auth,firestore,storage,functions,hosting 'npm run seed:local && npm run test:integration'
