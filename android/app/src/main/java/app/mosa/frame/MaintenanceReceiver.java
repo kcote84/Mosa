@@ -36,6 +36,7 @@ public final class MaintenanceReceiver extends BroadcastReceiver {
                     .put("wifiConnected", !WifiConnection.networks(context).isEmpty())
                     .put("managed", MosaDeviceAdmin.isOwner(context)).put("state", p.getString("state", "idle"))
                     .put("lastCheck", p.getLong("lastSuccess", 0)).put("lastInstallStatus", p.getInt("lastInstallStatus", -999))
+                    .put("lastWifiCheck", p.getLong("lastWifiCheck", 0)).put("wifiCheckCount", p.getInt("wifiCheckCount", 0))
                     .put("automaticAttemptVersion", p.getInt("automaticAttemptVersion", 0)).put("automaticAttemptAt", p.getLong("automaticAttemptAt", 0))
                     .put("photoCount", manifest.optJSONArray("photos") == null ? 0 : manifest.getJSONArray("photos").length())
                     .put("intervalSeconds", manifest.optJSONObject("settings") == null ? 60 : manifest.getJSONObject("settings").optInt("intervalSeconds", 60))

@@ -7,6 +7,7 @@ import java.time.ZoneId;
 final class UpdatePolicy {
     static final long MAX_BYTES = 40L * 1024 * 1024;
     static final long RETRY_MS = 15L * 60 * 1000;
+    static boolean updateAvailable(int offered, int installed) { return offered > installed; }
     static long nextMidnight(long now, String zone) {
         ZoneId id = ZoneId.of(zone);
         return Instant.ofEpochMilli(now).atZone(id).toLocalDate().plusDays(1).atStartOfDay(id).toInstant().toEpochMilli();
@@ -28,6 +29,10 @@ final class UpdatePolicy {
         boolean quiet = lastInteraction <= 0 || lastInteraction > now || now - lastInteraction >= 5 * 60 * 1000L;
         boolean alreadyTried = attemptedVersion == version && attemptedAt > 0 && day(attemptedAt, zone).equals(day(now, zone));
         return hour < 5 && quiet && !alreadyTried;
+    }
+    static boolean connectionInstallAllowed(long now, String zone, boolean managed, int version, int attemptedVersion, long attemptedAt) {
+        // A failed silent install must not repeat on each network flap or app restart.
+        return managed && version > 0 && !(attemptedVersion == version && attemptedAt > 0 && day(attemptedAt, zone).equals(day(now, zone)));
     }
     static boolean night(long now, String zone, boolean enabled, String start, String end) {
         if (!enabled) return false;

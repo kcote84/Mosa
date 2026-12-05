@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private ConnectivityManager connectivity; private ConnectivityManager.NetworkCallback networkCallback;
     private ConnectivityManager.NetworkCallback wifiCallback;
     private final Set<Network> wifiNetworks = new HashSet<>();
+    private final WifiUpdateGate wifiUpdates = new WifiUpdateGate();
     private final OfflineWelcomeState offlineWelcome = new OfflineWelcomeState();
     private Button offlineWifiButton;
     private final Runnable advance = new Runnable() { @Override public void run() { if (photos.length() > 0) { index = (index + 1) % photos.length(); showPhoto(); } scheduleSlide(); } };
@@ -90,9 +91,21 @@ public class MainActivity extends Activity {
         // A separate Wi-Fi request also sees association before internet validation and non-default Wi-Fi.
         wifiCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onAvailable(Network n) { handler.post(() -> { wifiNetworks.add(n); wifiChanged(); }); }
-            @Override public void onLost(Network n) { handler.post(() -> { wifiNetworks.remove(n); wifiChanged(); }); }
+            @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities caps) {
+                boolean ready = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                handler.post(() -> wifiInternetChanged(n, ready));
+            }
+            @Override public void onLost(Network n) { handler.post(() -> { wifiNetworks.remove(n); wifiInternetChanged(n, false); wifiChanged(); }); }
         };
         try { connectivity.registerNetworkCallback(new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifiCallback); } catch (Exception ignored) { }
+        // A frame can boot on an already-connected network without a new physical reconnection.
+        for (Network n : wifiNetworks) {
+            NetworkCapabilities caps = connectivity.getNetworkCapabilities(n);
+            wifiInternetChanged(n, caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED));
+        }
+    }
+    private void wifiInternetChanged(Network network, boolean ready) {
+        if (alive && wifiUpdates.update(network.toString(), ready)) UpdateScheduler.onWifiConnected(this);
     }
     private void wifiChanged() {
         if (!alive) return;

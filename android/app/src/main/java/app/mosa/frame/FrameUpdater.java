@@ -72,7 +72,7 @@ final class FrameUpdater {
         PackageInfo installed = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES);
         PackageInfo next = pm.getPackageArchiveInfo(file.getAbsolutePath(), PackageManager.GET_SIGNATURES);
         if (next == null || !context.getPackageName().equals(next.packageName) || next.versionCode != release.getInt("versionCode")
-            || next.versionCode <= installed.versionCode || !release.getString("versionName").equals(next.versionName)
+            || !UpdatePolicy.updateAvailable(next.versionCode, installed.versionCode) || !release.getString("versionName").equals(next.versionName)
             || next.applicationInfo.minSdkVersion > Build.VERSION.SDK_INT || (next.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) throw new IOException("invalid_update");
         Signature[] a = installed.signatures, b = next.signatures;
         if (a == null || b == null || a.length != 1 || b.length != 1 || !Arrays.equals(a[0].toByteArray(), b[0].toByteArray())) throw new IOException("invalid_update");
@@ -84,7 +84,7 @@ final class FrameUpdater {
         try {
             JSONObject release = latest(); int code = release.getInt("versionCode");
             prefs.edit().putString("latestVersion", release.getString("versionName")).apply();
-            if (code <= BuildConfig.VERSION_CODE) {
+            if (!UpdatePolicy.updateAvailable(code, BuildConfig.VERSION_CODE)) {
                 apk().delete(); metadata().delete();
                 prefs.edit().remove("pendingVersion").putString("state", "up_to_date").putLong("lastSuccess", System.currentTimeMillis()).apply(); return;
             }
@@ -115,14 +115,22 @@ final class FrameUpdater {
         finally { temporary.delete(); }
     }
     boolean automaticReady(boolean forceNow) {
+        return automaticReady(forceNow, false);
+    }
+    boolean automaticReady(boolean forceNow, boolean onConnection) {
         SharedPreferences p = prefs(context);
         int version = p.getInt("pendingVersion", 0);
-        return "ready".equals(p.getString("state", "")) && version > BuildConfig.VERSION_CODE
-            && UpdatePolicy.automaticAllowed(System.currentTimeMillis(), UpdateScheduler.zone(context), MosaDeviceAdmin.isOwner(context),
-                context.getSharedPreferences("mosa", 0).getLong("lastInteraction", 0), version, p.getInt("automaticAttemptVersion", 0), p.getLong("automaticAttemptAt", 0), forceNow);
+        boolean connectedInstall = onConnection && UpdatePolicy.connectionInstallAllowed(System.currentTimeMillis(), UpdateScheduler.zone(context), MosaDeviceAdmin.isOwner(context),
+            version, p.getInt("automaticAttemptVersion", 0), p.getLong("automaticAttemptAt", 0));
+        return "ready".equals(p.getString("state", "")) && UpdatePolicy.updateAvailable(version, BuildConfig.VERSION_CODE)
+            && (connectedInstall || UpdatePolicy.automaticAllowed(System.currentTimeMillis(), UpdateScheduler.zone(context), MosaDeviceAdmin.isOwner(context),
+                context.getSharedPreferences("mosa", 0).getLong("lastInteraction", 0), version, p.getInt("automaticAttemptVersion", 0), p.getLong("automaticAttemptAt", 0), forceNow));
     }
     void installAutomatically(boolean forceNow) {
-        if (!automaticReady(forceNow)) return;
+        installAutomatically(forceNow, false);
+    }
+    void installAutomatically(boolean forceNow, boolean onConnection) {
+        if (!automaticReady(forceNow, onConnection)) return;
         try { install(true); }
         catch (Exception e) {
             prefs(context).edit().putString("state", "ready").putInt("lastInstallStatus", PackageInstaller.STATUS_FAILURE).apply();

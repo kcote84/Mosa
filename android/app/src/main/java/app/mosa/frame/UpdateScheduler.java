@@ -20,10 +20,15 @@ final class UpdateScheduler {
         else alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm);
     }
     static void checkIfDue(Context context) {
+        if (UpdateService.running) return;
         new FrameUpdater(context).recoverStalledInstall();
         android.content.SharedPreferences prefs = FrameUpdater.prefs(context);
         if (UpdatePolicy.due(System.currentTimeMillis(), prefs.getLong("lastSuccess", 0), prefs.getLong("lastAttempt", 0), zone(context))
             || new FrameUpdater(context).automaticReady(false)) start(context);
     }
     static void start(Context context) { context.startForegroundService(new Intent(context, UpdateService.class)); }
+    static void onWifiConnected(Context context) {
+        // Deliberately bypass lastSuccess/day: a new release may have appeared since today's check.
+        context.startForegroundService(new Intent(context, UpdateService.class).putExtra("onWifiConnection", true));
+    }
 }
