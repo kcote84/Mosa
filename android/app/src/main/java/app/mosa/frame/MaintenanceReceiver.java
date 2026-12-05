@@ -20,8 +20,20 @@ public final class MaintenanceReceiver extends BroadcastReceiver {
                 setResultData("Device ownership removed; photos retained");
             } else if ("app.mosa.frame.UPDATE_STATUS".equals(action)) {
                 SharedPreferences p = FrameUpdater.prefs(context);
-                JSONObject manifest = new FrameStore(context).manifest();
+                FrameStore store = new FrameStore(context);
+                JSONObject manifest = store.manifest(), credentials = store.credentials();
+                int photoFiles = 0, missingPhotos = 0;
+                java.io.File[] files = store.photosDir.listFiles();
+                if (files != null) for (java.io.File file : files) if (file.getName().endsWith(".jpg") && file.length() > 0) photoFiles++;
+                org.json.JSONArray photos = manifest.optJSONArray("photos");
+                if (photos != null) for (int i = 0; i < photos.length(); i++) if (!store.photo(photos.getJSONObject(i).getString("id")).isFile()) missingPhotos++;
                 setResultData(new JSONObject().put("version", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE)
+                    .put("enrolled", credentials != null).put("provisioningPending", store.provisioningFile() != null)
+                    .put("frameId", credentials == null ? "" : credentials.optString("frameId"))
+                    .put("householdId", credentials == null ? "" : credentials.optString("householdId"))
+                    .put("householdName", credentials == null ? "" : credentials.optString("householdName"))
+                    .put("photoFiles", photoFiles).put("missingPhotos", missingPhotos)
+                    .put("wifiConnected", !WifiConnection.networks(context).isEmpty())
                     .put("managed", MosaDeviceAdmin.isOwner(context)).put("state", p.getString("state", "idle"))
                     .put("lastCheck", p.getLong("lastSuccess", 0)).put("lastInstallStatus", p.getInt("lastInstallStatus", -999))
                     .put("automaticAttemptVersion", p.getInt("automaticAttemptVersion", 0)).put("automaticAttemptAt", p.getLong("automaticAttemptAt", 0))

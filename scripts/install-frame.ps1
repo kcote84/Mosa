@@ -45,6 +45,7 @@ if ($EnableAutomaticUpdates) {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect installed frame applications.' }
     foreach ($previousLauncher in @('net.frameo.frame', 'de.ozerov.fully')) {
         if ($installed -contains "package:$previousLauncher") {
+            Invoke-MosaAdb -AdbArguments @('shell', 'am', 'force-stop', $previousLauncher)
             Invoke-MosaAdb -AdbArguments @('shell', 'pm', 'disable-user', '--user', '0', $previousLauncher)
         }
     }

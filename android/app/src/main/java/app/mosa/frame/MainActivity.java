@@ -11,6 +11,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -47,6 +49,10 @@ public class MainActivity extends Activity {
     private JSONArray photos = new JSONArray(); private int index = 0; private long imageGeneration = 0, awakeUntil = 0;
     private boolean alive = true, splash = true; private String status = "starting";
     private ConnectivityManager connectivity; private ConnectivityManager.NetworkCallback networkCallback;
+    private ConnectivityManager.NetworkCallback wifiCallback;
+    private final Set<Network> wifiNetworks = new HashSet<>();
+    private final OfflineWelcomeState offlineWelcome = new OfflineWelcomeState();
+    private Button offlineWifiButton;
     private final Runnable advance = new Runnable() { @Override public void run() { if (photos.length() > 0) { index = (index + 1) % photos.length(); showPhoto(); } scheduleSlide(); } };
     private final Runnable periodicSync = this::synchronize;
     private final Runnable nightTick = new Runnable() { @Override public void run() { applyNight(); handler.postDelayed(this, 30000); } };
@@ -65,7 +71,14 @@ public class MainActivity extends Activity {
         photoView = new PhotoDisplay(this); root.addView(photoView, fill()); photoView.setOnClickListener(v -> toggleControls());
         nightCover = new View(this); nightCover.setBackgroundColor(Color.BLACK); nightCover.setVisibility(View.GONE); root.addView(nightCover, fill());
         nightCover.setOnClickListener(v -> { awakeUntil = System.currentTimeMillis() + 60000; applyNight(); showControls(); });
-        if (afterUpdate) { splash = false; loadManifest(manifest); handler.post(this::synchronize); }
+        wifiNetworks.addAll(WifiConnection.networks(this)); offlineWelcome.updateConnection(!wifiNetworks.isEmpty());
+        if (state != null && state.getBoolean("offlinePhotosChosen", false)) offlineWelcome.continuePhotos();
+        offlineWifiButton = button(t("Connexion Wi-Fi", "Connect to Wi-Fi"), this::openWifi);
+        offlineWifiButton.setTextSize(20); offlineWifiButton.setTextColor(Color.WHITE); offlineWifiButton.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable wifiBackground = new GradientDrawable(); wifiBackground.setColor(Color.rgb(32,94,135)); wifiBackground.setCornerRadius(dp(12)); offlineWifiButton.setBackground(wifiBackground);
+        FrameLayout.LayoutParams wp = new FrameLayout.LayoutParams(dp(340), dp(76), Gravity.TOP | Gravity.CENTER_HORIZONTAL); wp.topMargin = dp(16);
+        root.addView(offlineWifiButton, wp); offlineWifiButton.setVisibility(View.GONE);
+        if (afterUpdate || !offlineWelcome.connected()) { splash = false; loadManifest(manifest); handler.post(this::synchronize); }
         else { showWelcome(true); handler.postDelayed(() -> { splash = false; loadManifest(store.manifest()); synchronize(); }, 2200); }
         handler.post(nightTick);
         UpdateScheduler.schedule(this);
@@ -74,6 +87,16 @@ public class MainActivity extends Activity {
         connectivity = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         networkCallback = new ConnectivityManager.NetworkCallback() { @Override public void onAvailable(Network n) { handler.postDelayed(() -> { if (!splash) { synchronize(); UpdateScheduler.checkIfDue(MainActivity.this); } }, 2500); } };
         try { connectivity.registerDefaultNetworkCallback(networkCallback); } catch (Exception ignored) { }
+        // A separate Wi-Fi request also sees association before internet validation and non-default Wi-Fi.
+        wifiCallback = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network n) { handler.post(() -> { wifiNetworks.add(n); wifiChanged(); }); }
+            @Override public void onLost(Network n) { handler.post(() -> { wifiNetworks.remove(n); wifiChanged(); }); }
+        };
+        try { connectivity.registerNetworkCallback(new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifiCallback); } catch (Exception ignored) { }
+    }
+    private void wifiChanged() {
+        if (!alive) return;
+        if (offlineWelcome.updateConnection(!wifiNetworks.isEmpty()) && !splash) loadManifest(manifest);
     }
     private FrameLayout.LayoutParams fill() { return new FrameLayout.LayoutParams(-1, -1); }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -108,10 +131,17 @@ public class MainActivity extends Activity {
     private String householdName() {
         if (manifest != null && !manifest.optString("householdName").isEmpty()) return manifest.optString("householdName");
         try { JSONObject credentials = store.credentials(); if (credentials != null) return credentials.optString("householdName", "Mosa"); } catch (Exception ignored) { }
+        try { File preparation = store.provisioningFile(); if (preparation != null) return new JSONObject(new String(FrameStore.read(preparation), "UTF-8")).optString("householdName", "Mosa"); } catch (Exception ignored) { }
         return "Mosa";
     }
     private void showWelcome(boolean startup) {
         if (welcome != null) root.removeView(welcome);
+        if (!startup && offlineWelcome.showWelcome()) {
+            if (controls != null) { root.removeView(controls); controls = null; }
+            welcome = new OfflineWelcomeView(this, preferences.getString("locale", "fr"), householdName(), photos.length() > 0,
+                this::openWifi, () -> { offlineWelcome.continuePhotos(); loadManifest(manifest); }, () -> setLanguage("fr"), () -> setLanguage("en"));
+            root.addView(welcome, fill()); applyNight(); return;
+        }
         welcome = new LinearLayout(this); welcome.setOrientation(LinearLayout.VERTICAL); welcome.setGravity(Gravity.CENTER); welcome.setPadding(dp(25), dp(15), dp(25), dp(15)); welcome.setBackgroundColor(CREAM);
         ImageView mascot = new ImageView(this); mascot.setImageResource(R.drawable.mascot); mascot.setScaleType(ImageView.ScaleType.FIT_CENTER);
         welcome.addView(mascot, new LinearLayout.LayoutParams(dp(startup ? 200 : 160), dp(startup ? 200 : 160)));
@@ -143,8 +173,12 @@ public class MainActivity extends Activity {
         return t("Tout est prêt. Les prochains souvenirs arriveront ici.", "All ready. Your next memories will arrive here.");
     }
     private void toggleLanguage() {
-        preferences.edit().putString("locale", "en".equals(preferences.getString("locale", "fr")) ? "fr" : "en").apply();
-        if (photos.length() == 0) showWelcome(false); if (controls != null) showControls();
+        setLanguage("en".equals(preferences.getString("locale", "fr")) ? "fr" : "en");
+    }
+    private void setLanguage(String locale) {
+        preferences.edit().putString("locale", locale).apply();
+        offlineWifiButton.setText(t("Connexion Wi-Fi", "Connect to Wi-Fi"));
+        if (photos.length() == 0 || offlineWelcome.showWelcome()) showWelcome(false); if (controls != null) showControls();
     }
     private void loadManifest(JSONObject value) {
         manifest = value; JSONArray incoming = value.optJSONArray("photos"); photos = incoming == null ? new JSONArray() : incoming;
@@ -169,7 +203,8 @@ public class MainActivity extends Activity {
         if (retainedIndex >= 0) index = retainedIndex; else if (index >= photos.length()) index = 0;
         // Invalidate decoders and removed layers immediately, but keep an unchanged photo visible during sync.
         ++imageGeneration; photoView.retain(allowedIds);
-        if (photos.length() == 0) showWelcome(false); else { if (welcome != null) { root.removeView(welcome); welcome = null; } showPhoto(); }
+        if (photos.length() > 0) showPhoto();
+        if (photos.length() == 0 || offlineWelcome.showWelcome()) showWelcome(false); else if (welcome != null) { root.removeView(welcome); welcome = null; }
         if (controls != null) showControls(); scheduleSlide(); applyNight();
     }
     private void showPhoto() {
@@ -209,6 +244,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2); rowParams.topMargin = dp(10);
         controls.addView(buttons, rowParams);
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM); root.addView(controls, p);
+        applyNight();
     }
     private void openWifi() {
         // This frame's system settings omit Back/Home. Never open a screen without our way back.
@@ -264,14 +300,20 @@ public class MainActivity extends Activity {
     private void applyNight() {
         if (nightCover == null) return;
         boolean night = System.currentTimeMillis() > awakeUntil && FrameNight.active(manifest, System.currentTimeMillis());
+        if (offlineWifiButton != null) {
+            offlineWifiButton.setText(t("Connexion Wi-Fi", "Connect to Wi-Fi"));
+            boolean showWifi = !night && !splash && !offlineWelcome.connected() && welcome == null;
+            offlineWifiButton.setVisibility(showWifi ? View.VISIBLE : View.GONE); if (showWifi) offlineWifiButton.bringToFront();
+        }
         nightCover.setVisibility(night ? View.VISIBLE : View.GONE); if (night) nightCover.bringToFront();
         WindowManager.LayoutParams params = getWindow().getAttributes(); params.screenBrightness = night ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE; getWindow().setAttributes(params);
     }
     private void immersive() { getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE); }
-    @Override protected void onResume() { super.onResume(); stopService(new Intent(this, WifiReturnService.class)); immersive(); if (store != null && !splash) { scheduleSlide(); synchronize(); } }
+    @Override protected void onResume() { super.onResume(); stopService(new Intent(this, WifiReturnService.class)); immersive(); wifiNetworks.clear(); wifiNetworks.addAll(WifiConnection.networks(this)); wifiChanged(); if (store != null && !splash) { scheduleSlide(); synchronize(); } }
     @Override protected void onPause() { super.onPause(); handler.removeCallbacks(advance); }
     @Override public void onUserInteraction() { super.onUserInteraction(); if (preferences != null) preferences.edit().putLong("lastInteraction", System.currentTimeMillis()).apply(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); if (intent.getBooleanExtra("showUpdates", false)) new UpdateDialog(this).show(); }
     @Override public void onBackPressed() { if (controls != null) toggleControls(); else showControls(); }
-    @Override protected void onDestroy() { alive = false; if (realtime != null) realtime.stop(); if (remoteUpdate != null) remoteUpdate.stop(); handler.removeCallbacksAndMessages(null); network.shutdownNow(); images.shutdownNow(); try { if (connectivity != null && networkCallback != null) connectivity.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) { } super.onDestroy(); }
+    @Override protected void onSaveInstanceState(Bundle state) { state.putBoolean("offlinePhotosChosen", !offlineWelcome.connected() && !offlineWelcome.showWelcome()); super.onSaveInstanceState(state); }
+    @Override protected void onDestroy() { alive = false; if (realtime != null) realtime.stop(); if (remoteUpdate != null) remoteUpdate.stop(); handler.removeCallbacksAndMessages(null); network.shutdownNow(); images.shutdownNow(); try { if (connectivity != null && networkCallback != null) connectivity.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) { } try { if (connectivity != null && wifiCallback != null) connectivity.unregisterNetworkCallback(wifiCallback); } catch (Exception ignored) { } super.onDestroy(); }
 }
