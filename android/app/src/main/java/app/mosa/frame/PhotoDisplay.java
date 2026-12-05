@@ -27,7 +27,6 @@ final class PhotoDisplay extends FrameLayout {
         addView(view, new FrameLayout.LayoutParams(-1, -1));
         return view;
     }
-    String currentId() { return currentId; }
     boolean isShowing(String id, boolean cover) { return id.equals(currentId) && cover == currentCover; }
     void show(Bitmap bitmap, String id, boolean cover) {
         finishTransition();

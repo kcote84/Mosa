@@ -47,14 +47,25 @@ public class MainActivity extends Activity {
     private FrameStore store; private JSONObject manifest; private SharedPreferences preferences;
     private FrameLayout root; private PhotoDisplay photoView; private LinearLayout welcome, controls; private View nightCover;
     private JSONArray photos = new JSONArray(); private int index = 0; private long imageGeneration = 0, awakeUntil = 0;
-    private boolean alive = true, splash = true; private String status = "starting";
+    private String decodingId = ""; private boolean decodingCover;
+    private boolean alive = true, splash = true, resumed; private String status = "starting";
     private ConnectivityManager connectivity; private ConnectivityManager.NetworkCallback networkCallback;
     private ConnectivityManager.NetworkCallback wifiCallback;
     private final Set<Network> wifiNetworks = new HashSet<>();
     private final WifiUpdateGate wifiUpdates = new WifiUpdateGate();
     private final OfflineWelcomeState offlineWelcome = new OfflineWelcomeState();
     private Button offlineWifiButton;
-    private final Runnable advance = new Runnable() { @Override public void run() { if (photos.length() > 0) { index = (index + 1) % photos.length(); showPhoto(); } scheduleSlide(); } };
+    private final SlideSchedule slideSchedule = new SlideSchedule();
+    private final Runnable advance = () -> {
+        slideSchedule.elapsed();
+        if (photos.length() > 1) {
+            index = (index + 1) % photos.length();
+            showPhoto();
+        }
+        scheduleSlide();
+    };
+    private static final long MENU_IDLE_MS = 60_000L;
+    private final Runnable dismissIdleMenu = this::hideControls;
     private final Runnable periodicSync = this::synchronize;
     private final Runnable nightTick = new Runnable() { @Override public void run() { applyNight(); handler.postDelayed(this, 30000); } };
 
@@ -150,7 +161,7 @@ public class MainActivity extends Activity {
     private void showWelcome(boolean startup) {
         if (welcome != null) root.removeView(welcome);
         if (!startup && offlineWelcome.showWelcome()) {
-            if (controls != null) { root.removeView(controls); controls = null; }
+            hideControls();
             welcome = new OfflineWelcomeView(this, preferences.getString("locale", "fr"), householdName(), photos.length() > 0,
                 this::openWifi, () -> { offlineWelcome.continuePhotos(); loadManifest(manifest); }, () -> setLanguage("fr"), () -> setLanguage("en"));
             root.addView(welcome, fill()); applyNight(); return;
@@ -194,6 +205,9 @@ public class MainActivity extends Activity {
         if (photos.length() == 0 || offlineWelcome.showWelcome()) showWelcome(false); if (controls != null) showControls();
     }
     private void loadManifest(JSONObject value) {
+        // Keep the selected slide even while the next bitmap is being decoded.
+        JSONObject selected = photos.optJSONObject(index);
+        String selectedId = selected == null ? "" : selected.optString("id");
         manifest = value; JSONArray incoming = value.optJSONArray("photos"); photos = incoming == null ? new JSONArray() : incoming;
         UpdateScheduler.schedule(this);
         UpdateScheduler.checkIfDue(this);
@@ -208,14 +222,18 @@ public class MainActivity extends Activity {
             }
         }
         Set<String> allowedIds = new HashSet<>();
-        String displayedId = photoView.currentId(); int retainedIndex = -1;
+        int retainedIndex = -1;
         for (int i = 0; i < photos.length(); i++) {
             JSONObject photo = photos.optJSONObject(i); if (photo == null) continue;
-            String id = photo.optString("id"); allowedIds.add(id); if (id.equals(displayedId)) retainedIndex = i;
+            String id = photo.optString("id"); allowedIds.add(id); if (id.equals(selectedId)) retainedIndex = i;
         }
         if (retainedIndex >= 0) index = retainedIndex; else if (index >= photos.length()) index = 0;
         // Invalidate decoders and removed layers immediately, but keep an unchanged photo visible during sync.
-        ++imageGeneration; photoView.retain(allowedIds);
+        if (!allowedIds.contains(decodingId)) {
+            ++imageGeneration;
+            decodingId = "";
+        }
+        photoView.retain(allowedIds);
         if (photos.length() > 0) showPhoto();
         if (photos.length() == 0 || offlineWelcome.showWelcome()) showWelcome(false); else if (welcome != null) { root.removeView(welcome); welcome = null; }
         if (controls != null) showControls(); scheduleSlide(); applyNight();
@@ -224,28 +242,58 @@ public class MainActivity extends Activity {
         if (photos.length() == 0 || !alive) return;
         try {
             JSONObject photo = photos.getJSONObject(index); final String id = photo.getString("id"); File file = store.photo(id);
-            final long generation = ++imageGeneration; final boolean cover = "cover".equals(photo.optString("fit"));
+            final boolean cover = "cover".equals(photo.optString("fit"));
+            if (id.equals(decodingId) && cover == decodingCover) return;
+            final long generation = ++imageGeneration;
+            decodingId = "";
             if (photoView.isShowing(id, cover)) return;
+            decodingId = id;
+            decodingCover = cover;
             images.execute(() -> {
                 BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true; BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
                 BitmapFactory.Options options = new BitmapFactory.Options(); options.inPreferredConfig = Bitmap.Config.RGB_565; options.inSampleSize = 1;
                 while (bounds.outWidth / (options.inSampleSize * 2) >= 1280 && bounds.outHeight / (options.inSampleSize * 2) >= 800) options.inSampleSize *= 2;
                 Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
-                handler.post(() -> { if (!alive || generation != imageGeneration || bitmap == null) return; photoView.show(bitmap, id, cover); });
+                handler.post(() -> {
+                    if (!alive || generation != imageGeneration) return;
+                    decodingId = "";
+                    if (bitmap != null) photoView.show(bitmap, id, cover);
+                });
             });
         } catch (Exception ignored) { }
     }
     private void scheduleSlide() {
-        handler.removeCallbacks(advance); JSONObject settings = manifest == null ? null : manifest.optJSONObject("settings");
-        int seconds = settings == null ? 60 : settings.optInt("intervalSeconds", 60); handler.postDelayed(advance, Math.max(8, seconds) * 1000L);
+        JSONObject settings = manifest == null ? null : manifest.optJSONObject("settings");
+        int seconds = settings == null ? 60 : settings.optInt("intervalSeconds", 60);
+        boolean playing = resumed && !splash && welcome == null && photos.length() > 1;
+        int delay = playing ? Math.max(8, seconds) : 0;
+        if (!slideSchedule.update(delay)) return;
+        handler.removeCallbacks(advance);
+        if (playing) handler.postDelayed(advance, delay * 1000L);
     }
-    private void toggleControls() { if (controls != null) { root.removeView(controls); controls = null; } else showControls(); }
+    private void toggleControls() {
+        if (controls == null) showControls(); else hideControls();
+    }
+
+    private void hideControls() {
+        handler.removeCallbacks(dismissIdleMenu);
+        if (controls != null) {
+            root.removeView(controls);
+            controls = null;
+        }
+    }
+
+    private void restartMenuTimeout() {
+        handler.removeCallbacks(dismissIdleMenu);
+        handler.postDelayed(dismissIdleMenu, MENU_IDLE_MS);
+    }
     private TimeZone frameTimeZone() {
         JSONObject settings = manifest == null ? null : manifest.optJSONObject("settings");
         return TimeZone.getTimeZone(settings == null ? "America/Toronto" : settings.optString("timeZone", "America/Toronto"));
     }
     private void showControls() {
-        if (controls != null) root.removeView(controls);
+        // Background album and status updates redraw the open menu without extending its timeout.
+        if (controls == null) restartMenuTimeout(); else root.removeView(controls);
         controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL); controls.setGravity(Gravity.CENTER); controls.setPadding(dp(14), dp(10), dp(14), dp(10)); controls.setBackgroundColor(Color.argb(245,255,248,239));
         DateFormat timeFormat = DateFormat.getTimeInstance(DateFormat.SHORT); timeFormat.setTimeZone(frameTimeZone());
         String sync = preferences.getLong("lastSync", 0) == 0 ? "" : " · " + timeFormat.format(new Date(preferences.getLong("lastSync", 0)));
@@ -307,6 +355,7 @@ public class MainActivity extends Activity {
                         if (currentId.equals(photos.optJSONObject(i).optString("id"))) { index = i; break; }
                     }
                     if (controls != null) showControls();
+                    scheduleSlide();
                 }
             }); }
             @Override public void onUpdateRequest(JSONObject request) { handler.post(() -> { if (alive) remoteUpdate.accept(request); }); }
@@ -337,9 +386,13 @@ public class MainActivity extends Activity {
         WindowManager.LayoutParams params = getWindow().getAttributes(); params.screenBrightness = night ? 0.01f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE; getWindow().setAttributes(params);
     }
     private void immersive() { getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE); }
-    @Override protected void onResume() { super.onResume(); stopService(new Intent(this, WifiReturnService.class)); immersive(); wifiNetworks.clear(); wifiNetworks.addAll(WifiConnection.networks(this)); wifiChanged(); if (store != null && !splash) { scheduleSlide(); synchronize(); } }
-    @Override protected void onPause() { super.onPause(); handler.removeCallbacks(advance); }
-    @Override public void onUserInteraction() { super.onUserInteraction(); if (preferences != null) preferences.edit().putLong("lastInteraction", System.currentTimeMillis()).apply(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; stopService(new Intent(this, WifiReturnService.class)); immersive(); wifiNetworks.clear(); wifiNetworks.addAll(WifiConnection.networks(this)); wifiChanged(); if (store != null && !splash) { scheduleSlide(); synchronize(); } }
+    @Override protected void onPause() { super.onPause(); resumed = false; scheduleSlide(); }
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        if (controls != null) restartMenuTimeout();
+        if (preferences != null) preferences.edit().putLong("lastInteraction", System.currentTimeMillis()).apply();
+    }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); if (intent.getBooleanExtra("showUpdates", false)) new UpdateDialog(this).show(); }
     @Override public void onBackPressed() { if (controls != null) toggleControls(); else showControls(); }
     @Override protected void onSaveInstanceState(Bundle state) { state.putBoolean("offlinePhotosChosen", !offlineWelcome.connected() && !offlineWelcome.showWelcome()); super.onSaveInstanceState(state); }
