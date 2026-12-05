@@ -8,13 +8,14 @@ import android.os.Build;
 import org.json.JSONObject;
 
 final class UpdateScheduler {
+    static final String MIDNIGHT = "app.mosa.frame.MIDNIGHT_UPDATE";
     static String zone(Context context) {
         JSONObject settings = new FrameStore(context).manifest().optJSONObject("settings");
         return settings == null ? "America/Toronto" : settings.optString("timeZone", "America/Toronto");
     }
     static void schedule(Context context) {
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
-        PendingIntent alarm = PendingIntent.getBroadcast(context, 20, new Intent(context, UpdateReceiver.class).setAction("app.mosa.frame.MIDNIGHT_UPDATE"), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent alarm = PendingIntent.getBroadcast(context, 20, new Intent(context, UpdateReceiver.class).setAction(MIDNIGHT), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         long next = UpdatePolicy.nextMidnight(System.currentTimeMillis(), zone(context));
         if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm);
         else alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm);

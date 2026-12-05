@@ -28,7 +28,8 @@ public final class UpdateService extends Service {
             .setContentTitle(en ? "Checking Mosa updates" : "Recherche des mises à jour Mosa").setContentIntent(pending).setOngoing(true).build());
         latestStartId = startId;
         if (!running && "installing".equals(FrameUpdater.prefs(this).getString("state", ""))) { stopForeground(true); stopSelfResult(startId); return START_NOT_STICKY; }
-        UpdateRequestQueue.Request request = queue.offer(intent != null && intent.getBooleanExtra("installNow", false), intent != null && intent.getBooleanExtra("onWifiConnection", false));
+        UpdateRequestQueue.Request request = queue.offer(intent != null && intent.getBooleanExtra("installNow", false), intent != null && intent.getBooleanExtra("onWifiConnection", false),
+            intent != null && UpdateScheduler.MIDNIGHT.equals(intent.getAction()));
         if (request != null) execute(request);
         return START_NOT_STICKY;
     }

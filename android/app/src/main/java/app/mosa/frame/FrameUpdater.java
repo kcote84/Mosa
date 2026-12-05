@@ -44,10 +44,11 @@ final class FrameUpdater {
         // No credentials, redirects or arbitrary update hosts. Album access is never sent here.
         HttpURLConnection c = (HttpURLConnection) new URL(ORIGIN + path).openConnection();
         c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(false);
+        c.setUseCaches(false);
         c.setRequestProperty("Cache-Control", "no-cache");
         return c;
     }
-    private JSONObject latest() throws Exception {
+    JSONObject latest() throws Exception {
         HttpURLConnection c = open("/updates/frame.json");
         try {
             if (c.getResponseCode() != 200) throw new IOException("offline");

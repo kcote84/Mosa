@@ -7,9 +7,9 @@ final class UpdateRequestQueue {
         Request(boolean forceNow, boolean connection) { this.forceNow = forceNow; this.connection = connection; }
     }
     private boolean active, pending, forceNow, connection;
-    Request offer(boolean force, boolean wifi) {
+    Request offer(boolean force, boolean wifi, boolean midnight) {
         if (!active) { active = true; return new Request(force, wifi); }
-        if (force || wifi) { pending = true; forceNow |= force; connection |= wifi; }
+        if (force || wifi || midnight) { pending = true; forceNow |= force; connection |= wifi; }
         return null;
     }
     Request finish(boolean installing) {
