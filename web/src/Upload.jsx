@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, UploadCloud, Check, Crop, X, Send, CheckCircle2, Users, ImagePlus } from 'lucide-react';
+import { Plus, UploadCloud, Check, Crop, X, Send, CheckCircle2, Users, ImagePlus, RotateCcw, RotateCw } from 'lucide-react';
 import { request } from './api';
 import { readSharedPhotos, removeSharedPhotos } from './share';
 import { decodePhoto, renderCrop } from './photos';
@@ -7,10 +7,52 @@ import { branchName, familyLabel } from './families';
 import { useText, Button, Mascot, Modal, ErrorNotice } from './ui';
 const MAX_PHOTOS_PER_UPLOAD = 50;
 function CropEditor({ photo, onSave, onClose }) {
-  const t = useText(); const [settings, setSettings] = useState(photo.crop || { mode: 'contain', zoom: 1, x: 50, y: 50 }); const [preview, setPreview] = useState(photo.base); const [busy, setBusy] = useState(false);
-  useEffect(() => { let active = true; renderCrop(photo.base, settings, 720).then(data => { if (active) setPreview(data); }); return () => { active = false; }; }, [settings]);
+  const t = useText();
+  const [settings, setSettings] = useState({ mode: 'contain', zoom: 1, x: 50, y: 50, rotation: 0, ...photo.crop });
+  const [preview, setPreview] = useState(photo.data || photo.base);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(null);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    let active = true; setError(null);
+    renderCrop(photo.base, settings, 720).then(data => { if (active) setPreview(data); })
+      .catch(() => { if (active) setError(new Error('invalid_image')); });
+    return () => { active = false; };
+  }, [photo.base, settings]);
   const update = (key, value) => setSettings(old => ({ ...old, [key]: value }));
-  return <Modal title={t('Juste le bon cadrage', 'Just the right framing')} onClose={onClose} wide><p>{t('Voici l’aperçu sur un cadre horizontal.', 'Here is the preview on a landscape frame.')}</p><div className="crop-preview"><img src={preview} alt={t('Aperçu du cadrage', 'Crop preview')}/></div><div className="segmented"><button className={settings.mode === 'contain' ? 'active' : ''} onClick={() => update('mode', 'contain')}>{t('Photo entière', 'Whole photo')}</button><button className={settings.mode === 'cover' ? 'active' : ''} onClick={() => update('mode', 'cover')}>{t('Remplir le cadre', 'Fill the frame')}</button></div>{settings.mode === 'cover' && <div className="crop-controls"><label>Zoom<input type="range" min="1" max="3" step="0.05" value={settings.zoom} onChange={e => update('zoom', Number(e.target.value))}/></label><label>{t('Gauche / droite', 'Left / right')}<input type="range" min="0" max="100" value={settings.x} onChange={e => update('x', Number(e.target.value))}/></label><label>{t('Haut / bas', 'Up / down')}<input type="range" min="0" max="100" value={settings.y} onChange={e => update('y', Number(e.target.value))}/></label></div>}<Button className="full-width" busy={busy} icon={Check} onClick={async () => { setBusy(true); const data = await renderCrop(photo.base, settings); onSave({ ...photo, data, crop: settings }); }}>{t('Garder ce cadrage', 'Keep this framing')}</Button></Modal>;
+  const rotateBy = degrees => setSettings(old => ({ ...old, rotation: ((old.rotation + degrees + 180) % 360 + 360) % 360 - 180 }));
+  async function save() {
+    setBusy(true); setError(null);
+    try {
+      const data = await renderCrop(photo.base, settings);
+      if (mounted.current) onSave({ ...photo, data, crop: settings });
+    } catch { if (mounted.current) setError(new Error('invalid_image')); }
+    finally { if (mounted.current) setBusy(false); }
+  }
+  return <Modal title={t('Juste le bon cadrage', 'Just the right framing')} onClose={onClose} wide>
+    <p>{t('Voici l’aperçu sur un cadre horizontal.', 'Here is the preview on a landscape frame.')}</p>
+    <ErrorNotice error={error}/>
+    <div className="crop-preview"><img src={preview} alt={t('Aperçu du cadrage', 'Crop preview')}/></div>
+    <div className="segmented">
+      <button className={settings.mode === 'contain' ? 'active' : ''} aria-pressed={settings.mode === 'contain'} disabled={busy} onClick={() => update('mode', 'contain')}>{t('Format original', 'Original format')}</button>
+      <button className={settings.mode === 'cover' ? 'active' : ''} aria-pressed={settings.mode === 'cover'} disabled={busy} onClick={() => update('mode', 'cover')}>{t('Remplir le cadre', 'Fill the frame')}</button>
+    </div>
+    {settings.mode === 'contain' && <p className="hint">{t('La photo grandit dans le cadre sans se déformer. Déplace-la pour ajuster les marges ou choisir la partie visible.', 'The photo grows within the frame without stretching. Move it to adjust the margins or choose the visible area.')}</p>}
+    <div className="crop-orientation">
+      <label>{t('Orientation', 'Rotation')} <span aria-hidden="true">{settings.rotation}°</span><input type="range" min="-180" max="180" step="1" value={settings.rotation} disabled={busy} onChange={e => update('rotation', Number(e.target.value))}/></label>
+      <div className="crop-rotate-buttons">
+        <Button className="secondary" icon={RotateCcw} disabled={busy} aria-label={t('Tourner de 90° à gauche', 'Rotate 90° left')} onClick={() => rotateBy(-90)}>−90°</Button>
+        <Button className="secondary" disabled={busy || settings.rotation === 0} aria-label={t('Remettre l’orientation à zéro', 'Reset rotation')} onClick={() => update('rotation', 0)}>0°</Button>
+        <Button className="secondary" icon={RotateCw} disabled={busy} aria-label={t('Tourner de 90° à droite', 'Rotate 90° right')} onClick={() => rotateBy(90)}>+90°</Button>
+      </div>
+    </div>
+    <div className="crop-controls">
+      <label>Zoom <span aria-hidden="true">{settings.zoom.toFixed(2)}×</span><input type="range" min="1" max="3" step="0.05" value={settings.zoom} disabled={busy} onChange={e => update('zoom', Number(e.target.value))}/></label>
+      <label>{t('Gauche / droite', 'Left / right')}<input type="range" min="0" max="100" value={settings.x} disabled={busy} onChange={e => update('x', Number(e.target.value))}/></label>
+      <label>{t('Haut / bas', 'Up / down')}<input type="range" min="0" max="100" value={settings.y} disabled={busy} onChange={e => update('y', Number(e.target.value))}/></label>
+    </div>
+    <Button className="full-width" busy={busy} icon={Check} onClick={save}>{t('Garder ce cadrage', 'Keep this framing')}</Button>
+  </Modal>;
 }
 export default function Upload({ profile, onDone, shared, onShareHandled }) {
   const t = useText(); const input = useRef(); const [households, setHouseholds] = useState([]); const [selected, setSelected] = useState([]); const [photos, setPhotos] = useState([]); const [editor, setEditor] = useState(null); const [busy, setBusy] = useState(false); const [reading, setReading] = useState(Boolean(shared?.id)); const [error, setError] = useState(null); const [progress, setProgress] = useState(0); const [done, setDone] = useState(0); const [audience, setAudience] = useState('all');
@@ -26,7 +68,7 @@ export default function Upload({ profile, onDone, shared, onShareHandled }) {
       try {
         if (file.size > 40 * 1024 * 1024) throw new Error('image_too_large');
         const photo = await decodePhoto(file);
-        added.push({ id: crypto.randomUUID(), name: file.name || 'Photo', base: photo.data, data: photo.data, caption: '', crop: { mode: 'contain', zoom: 1, x: 50, y: 50 } });
+        added.push({ id: crypto.randomUUID(), name: file.name || 'Photo', base: photo.data, data: photo.data, caption: '', crop: { mode: 'contain', zoom: 1, x: 50, y: 50, rotation: 0 } });
       } catch { rejected++; }
     }
     return { added, rejected };

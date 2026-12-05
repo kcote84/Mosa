@@ -35,6 +35,8 @@ L'application consomme puis supprime le fichier de préparation. Son accès dura
 
 ## Vérifier avant d'emballer
 
+Depuis la 0.4.7, le compteur indique les photos du foyer déjà vérifiées sur disque. Pendant une première synchronisation, plusieurs appuis sur **Actualiser** demandent une seule nouvelle vérification après le transfert en cours. Une modification signalée par le serveur peut interrompre le lot après la photo en cours pour appliquer les retraits.
+
 - Le nom du foyer, la langue et les destinataires sont corrects.
 - Les dix photos approuvées sont téléchargées; le compteur de la PWA le confirme.
 - Diaporama : 60 secondes par défaut, avec un fondu d'une seconde entre deux photos (Mosa 0.4.3+). La durée reste réglable depuis **Notre cadre**. Un changement de réglage par défaut ne remplace pas les préférences déjà enregistrées des autres cadres.

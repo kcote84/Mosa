@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { FieldValue, FieldPath, Timestamp } from 'firebase-admin/firestore';
 import { db, auth, bucket, local, projectId } from './firebase.js';
 import { canSendTo, isRecipient, canReadPhoto, canDeletePhoto, cleanName, cleanBranches, normalizeSettings, DEFAULT_SETTINGS } from './policy.js';
+import { invitationFlow } from './invitation-flow.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -76,6 +77,7 @@ api.get('/config', (req, res) => res.json({
   local, firebase: { projectId, apiKey: process.env.MOSA_FIREBASE_API_KEY || (local ? 'demo-mosa-key' : ''), authDomain: `${projectId}.firebaseapp.com` },
   authEmulator: local ? 'http://127.0.0.1:9099' : null
 }));
+api.use('/auth/installation', invitationFlow(throttle));
 api.post('/auth/redeem', wrap(async (req, res) => {
   await throttle(req, 'redeem');
   const token = req.body.token;
@@ -417,7 +419,7 @@ api.post('/admin/invitations', wrap(async (req, res) => {
   await db.runTransaction(async tx => {
     const ref = db.collection('members').doc(member.id); const fresh = await tx.get(ref);
     if (!fresh.data()?.active) throw fail('access_revoked', 403);
-    tx.update(ref, { activeInvitationHash: hash(token) });
+    tx.update(ref, { activeInvitationHash: hash(token), invitationGeneration: FieldValue.increment(1) });
     tx.set(db.collection('invitations').doc(hash(token)), { memberId: member.id, expiresAt: Timestamp.fromMillis(expiresAt), createdAt: now(), usedAt: null });
   });
   res.status(201).json({ token, expiresAt, memberName: member.name });

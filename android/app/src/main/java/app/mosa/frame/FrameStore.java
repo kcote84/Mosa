@@ -62,10 +62,17 @@ final class FrameStore {
         return null;
     }
     JSONObject manifest() {
-        try { File file = new File(context.getFilesDir(), "manifest.json"); return file.exists() ? new JSONObject(new String(read(file), "UTF-8")) : new JSONObject().put("photos", new JSONArray()); }
-        catch (Exception e) { return new JSONObject(); }
+        synchronized (FrameStore.class) {
+            File file = new File(context.getFilesDir(), "manifest.json");
+            try { return new JSONObject(new String(read(file), "UTF-8")); }
+            catch (Exception e) { return new JSONObject(); }
+        }
     }
-    void saveManifest(JSONObject value) throws Exception { writeAtomic(new File(context.getFilesDir(), "manifest.json"), value.toString().getBytes("UTF-8")); }
+    void saveManifest(JSONObject value) throws Exception {
+        synchronized (FrameStore.class) {
+            writeAtomic(new File(context.getFilesDir(), "manifest.json"), value.toString().getBytes("UTF-8"));
+        }
+    }
     File photo(String id) { if (!id.matches("[A-Za-z0-9_-]{1,128}")) throw new IllegalArgumentException("Invalid photo id"); return new File(photosDir, id + ".jpg"); }
     void clearPhotos() {
         File[] files = photosDir.listFiles(); if (files != null) for (File file : files) file.delete();

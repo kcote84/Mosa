@@ -8,12 +8,15 @@ import java.net.URL;
 import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 final class FrameSync {
     interface Listener {
         void onComplete(JSONObject manifest, String message);
         void onError(String code);
         default boolean needsRefresh() { return false; }
+        default void onProgress(JSONObject manifest) { }
         default void onUpdateRequest(JSONObject request) { }
     }
     private final FrameStore store;
@@ -56,7 +59,6 @@ final class FrameSync {
     private void download(String base, String token, JSONObject photo) throws Exception {
         File destination = store.photo(photo.getString("id")); String expected = photo.getString("sha256");
         if (!expected.matches("[a-f0-9]{64}")) throw new IOException("Invalid checksum");
-        if (destination.exists() && digest(destination).equals(expected)) return;
         if (store.photosDir.getUsableSpace() < 150L * 1024 * 1024) throw new IOException("storage_full");
         File temporary = new File(store.photosDir, photo.getString("id") + ".part");
         HttpURLConnection conn = connection(base, photo.getString("path"), token);
@@ -87,7 +89,20 @@ final class FrameSync {
             .put("realtimeState", store.context.getSharedPreferences("mosa", 0).getString("realtimeState", "not_started"))
             .put("updateRequestId", updates.getString("remoteRequestId", "")).put("updateState", updates.getString("state", "idle")));
     }
+    private static JSONObject snapshot(JSONObject metadata, Map<String, JSONObject> target, Set<String> verified) throws Exception {
+        JSONObject result = new JSONObject(metadata.toString());
+        result.remove("version");
+        JSONArray available = new JSONArray();
+        for (Map.Entry<String, JSONObject> item : target.entrySet()) {
+            if (verified.contains(item.getKey())) available.put(item.getValue());
+        }
+        return result.put("photos", available);
+    }
+    private static String validatedVersion = "";
     void sync(Listener listener) {
+        synchronized (FrameSync.class) { syncExclusive(listener); }
+    }
+    private void syncExclusive(Listener listener) {
         try {
             JSONObject credentials = store.credentials(); File provisioning = store.provisioningFile();
             if (provisioning != null) {
@@ -100,7 +115,7 @@ final class FrameSync {
             if (credentials == null) { listener.onError("not_prepared"); return; }
             String base = credentials.getString("apiBase"), token = credentials.getString("token");
             JSONObject previous = store.manifest(); String previousVersion = previous.optString("version", "");
-            JSONObject next = json(base, "/api/frame/manifest" + (previousVersion.matches("[a-f0-9]{64}") ? "?version=" + previousVersion : ""), token, null);
+            JSONObject next = json(base, "/api/frame/manifest" + (previousVersion.equals(validatedVersion) && previousVersion.matches("[a-f0-9]{64}") ? "?version=" + previousVersion : ""), token, null);
             // An urgent fix must not wait for (or depend on) successful image downloads.
             listener.onUpdateRequest((next.optBoolean("unchanged") ? previous : next).optJSONObject("updateRequest"));
             if (next.optBoolean("unchanged")) {
@@ -108,33 +123,46 @@ final class FrameSync {
                 heartbeat();
                 listener.onComplete(previous, "up_to_date"); return;
             }
-            JSONArray remotePhotos = next.getJSONArray("photos"); Set<String> allowed = new HashSet<>();
-            for (int i = 0; i < remotePhotos.length(); i++) allowed.add(remotePhotos.getJSONObject(i).getString("id"));
-            // Apply removals immediately after an authenticated manifest, even if a later new download fails.
-            JSONArray retained = new JSONArray(); JSONArray oldPhotos = previous.optJSONArray("photos");
-            if (oldPhotos != null) for (int i = 0; i < oldPhotos.length(); i++) { JSONObject p = oldPhotos.getJSONObject(i); if (allowed.contains(p.getString("id"))) retained.put(p); }
-            previous.put("photos", retained); previous.remove("version"); store.saveManifest(previous);
-            listener.onComplete(previous, "downloading");
-            File[] existing = store.photosDir.listFiles(); if (existing != null) for (File file : existing) {
-                String name = file.getName(); if (name.endsWith(".jpg") && !allowed.contains(name.substring(0, name.length() - 4))) file.delete();
-            }
-            long budget = 0; JSONArray available = new JSONArray();
+            JSONArray remotePhotos = next.getJSONArray("photos");
+            Map<String, JSONObject> target = new LinkedHashMap<>();
+            long bytes = 0;
+            boolean limited = false;
             for (int i = 0; i < remotePhotos.length(); i++) {
-                // Do not finish a large stale download list after a new removal signal.
-                if (listener.needsRefresh()) { listener.onComplete(store.manifest(), "refresh_needed"); return; }
-                JSONObject photo = remotePhotos.getJSONObject(i); budget += Math.max(0, photo.optLong("bytes"));
-                if (budget > 5L * 1024 * 1024 * 1024) break;
-                download(base, token, photo); available.put(photo);
-                // Checkpoint each verified photo. An interrupted first connection still leaves usable photos.
-                JSONObject checkpoint = new JSONObject(next.toString()); checkpoint.remove("version"); checkpoint.put("photos", available); store.saveManifest(checkpoint);
+                JSONObject photo = remotePhotos.getJSONObject(i);
+                bytes += Math.max(0, photo.optLong("bytes"));
+                if (bytes > 5L * 1024 * 1024 * 1024) { limited = true; break; }
+                target.put(photo.getString("id"), photo);
             }
-            next.put("photos", available); store.saveManifest(next);
-            Set<String> kept = new HashSet<>();
-            for (int i = 0; i < available.length(); i++) kept.add(available.getJSONObject(i).getString("id") + ".jpg");
-            File[] cached = store.photosDir.listFiles(); if (cached != null) for (File file : cached) if (file.getName().endsWith(".jpg") && !kept.contains(file.getName())) file.delete();
+            String version = next.getString("version");
+            next.remove("photos");
+            File[] existing = store.photosDir.listFiles();
+            if (existing != null) for (File file : existing) {
+                String name = file.getName();
+                if (name.endsWith(".jpg") && !target.containsKey(name.substring(0, name.length() - 4))) file.delete();
+            }
+            boolean complete = AlbumProgress.reconcile(target.keySet(), new AlbumProgress.Files() {
+                public boolean verified(String id) throws Exception {
+                    File file = store.photo(id);
+                    return file.isFile() && digest(file).equals(target.get(id).getString("sha256"));
+                }
+                public void fetch(String id) throws Exception { download(base, token, target.get(id)); }
+                public boolean albumChanged() { return listener.needsRefresh(); }
+                public void checkpoint(Set<String> available, boolean initial) throws Exception {
+                    JSONObject local = snapshot(next, target, available);
+                    store.saveManifest(local);
+                    if (initial) listener.onComplete(local, "downloading");
+                    else listener.onProgress(local);
+                }
+            });
+            JSONObject finished = store.manifest();
+            if (!complete) { listener.onComplete(finished, "refresh_needed"); return; }
+            if (limited) { listener.onError("storage_full"); return; }
+            finished.put("version", version);
+            store.saveManifest(finished);
+            validatedVersion = version;
             store.context.getSharedPreferences("mosa", 0).edit().putLong("lastSync", System.currentTimeMillis()).apply();
             heartbeat();
-            listener.onComplete(next, "up_to_date");
+            listener.onComplete(finished, "up_to_date");
         } catch (ApiError e) {
             if ((e.status == 401 || e.status == 403) && store.provisioningFile() == null) { store.revoke(); listener.onError("access_revoked"); }
             else listener.onError(e.status == 401 ? "setup_expired" : "offline");

@@ -3,6 +3,10 @@ import { X, LoaderCircle, AlertCircle } from 'lucide-react';
 export const LanguageContext = createContext('fr');
 export function useText() { const lang = useContext(LanguageContext); return (fr, en) => lang === 'en' ? en : fr; }
 const errors = {
+  installation_changed: ['Un autre lien a été ouvert dans ce navigateur. Touche « Reprendre mon lien » pour vérifier à nouveau le prénom.', 'Another link was opened in this browser. Tap “Try my link again” to check the name again.'],
+  installation_expired: ['La préparation de l’installation a expiré. Rouvre ton lien personnel s’il n’a pas encore servi; sinon, demande un nouveau lien à Kev.', 'The installation setup expired. Reopen your personal link if it has not been used; otherwise, ask Kev for a new link.'],
+  installation_storage: ['Mosa doit pouvoir garder ta connexion sur ce téléphone. Utilise Safari ou Chrome en mode normal, puis réessaie.', 'Mosa needs to save your sign-in on this phone. Use Safari or Chrome in normal browsing mode, then try again.'],
+  confirm_account_switch: ['Un autre compte est ouvert. Confirme le prénom avant de changer de compte.', 'Another account is open. Confirm the name before switching accounts.'],
   share_empty: ['Aucune photo reçue. Depuis ta galerie, partage les images elles-mêmes vers Mosa, plutôt qu’un lien. Tu peux aussi utiliser « Choisir des photos ».', 'No photos received. From your gallery, share the actual images to Mosa rather than a link. You can also use “Choose photos”.'],
   share_too_many: ['Partage au maximum 50 photos à la fois. Reprends une sélection plus petite dans ta galerie.', 'Share up to 50 photos at a time. Select a smaller batch in your gallery.'],
   share_too_large: ['Ce lot est trop volumineux pour le partage. Sélectionne moins de photos à la fois dans ta galerie.', 'This batch is too large to share. Select fewer photos at a time in your gallery.'],

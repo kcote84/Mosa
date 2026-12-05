@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state); store = new FrameStore(this); preferences = getSharedPreferences("mosa", MODE_PRIVATE);
         manifest = store.manifest();
-        realtime = new FrameRealtime(store, this::synchronize);
+        realtime = new FrameRealtime(store, () -> synchronize(true));
         remoteUpdate = new FrameRemoteUpdate(this);
         boolean afterUpdate = getIntent().getBooleanExtra("afterUpdate", false) || FrameUpdater.prefs(this).getInt("lastRunningVersion", BuildConfig.VERSION_CODE) != BuildConfig.VERSION_CODE;
         FrameUpdater.prefs(this).edit().putInt("lastRunningVersion", BuildConfig.VERSION_CODE).apply();
@@ -290,10 +290,25 @@ public class MainActivity extends Activity {
         } catch (Exception e) { Toast.makeText(this, t("Le QR sera disponible après la préparation.", "The QR will be available after setup."), Toast.LENGTH_LONG).show(); }
     }
     private void synchronize() {
-        if (!alive || !syncing.begin()) return;
+        synchronize(false);
+    }
+    private void synchronize(boolean albumSignal) {
+        if (!alive || !syncing.begin(albumSignal)) return;
         status = "downloading";
         network.execute(() -> new FrameSync(store).sync(new FrameSync.Listener() {
-            @Override public boolean needsRefresh() { return syncing.hasPending(); }
+            @Override public boolean needsRefresh() { return syncing.albumChanged(); }
+            @Override public void onProgress(JSONObject value) { handler.post(() -> {
+                if (!alive) return;
+                if (photos.length() == 0) loadManifest(value);
+                else {
+                    String currentId = photos.optJSONObject(index) == null ? "" : photos.optJSONObject(index).optString("id");
+                    manifest = value; photos = value.optJSONArray("photos");
+                    for (int i = 0; i < photos.length(); i++) {
+                        if (currentId.equals(photos.optJSONObject(i).optString("id"))) { index = i; break; }
+                    }
+                    if (controls != null) showControls();
+                }
+            }); }
             @Override public void onUpdateRequest(JSONObject request) { handler.post(() -> { if (alive) remoteUpdate.accept(request); }); }
             @Override public void onComplete(JSONObject value, String message) { handler.post(() -> {
                 if (!alive) return; status = message; loadManifest(value);

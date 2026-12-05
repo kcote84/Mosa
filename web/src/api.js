@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, onAuthStateChanged, signInWithCustomToken, signOut, setPersistence, indexedDBLocalPersistence } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, onIdTokenChanged, signInWithCustomToken, signOut, setPersistence, indexedDBLocalPersistence } from 'firebase/auth';
 let auth;
 export async function initializeSession(listener) {
   const response = await fetch('/api/config');
@@ -9,19 +9,24 @@ export async function initializeSession(listener) {
   auth = getAuth(initializeApp(config.firebase));
   if (config.local) connectAuthEmulator(auth, config.authEmulator, { disableWarnings: true });
   await setPersistence(auth, indexedDBLocalPersistence);
-  const unsubscribe = onAuthStateChanged(auth, user => listener(user, config));
+  const unsubscribe = onIdTokenChanged(auth, user => listener(user, config));
   return unsubscribe;
 }
-export async function redeemInvitation(token) {
-  const { customToken } = await request('/auth/redeem', { method: 'POST', body: { token }, anonymous: true });
+export async function logout() { await signOut(auth); }
+export async function installationRequest(action, body = {}) {
+  return request(`/auth/installation/${action}`, { method: 'POST', body, anonymous: true, optionalAuth: true });
+}
+export async function signInInstallation(customToken, previousUid) {
+  if ((auth.currentUser?.uid || null) !== previousUid) throw new Error('confirm_account_switch');
   await signInWithCustomToken(auth, customToken);
 }
-export async function logout() { await signOut(auth); }
-export async function request(path, { method = 'GET', body, anonymous = false, blob = false, signal } = {}) {
+export async function request(path, { method = 'GET', body, anonymous = false, optionalAuth = false, blob = false, signal } = {}) {
   const headers = {};
   if (!anonymous) {
     if (!auth?.currentUser) throw new Error('sign_in_required');
     headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
+  } else if (optionalAuth && auth?.currentUser) {
+    try { headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`; } catch { /* A fresh invitation can recover an expired local session. */ }
   }
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal });
