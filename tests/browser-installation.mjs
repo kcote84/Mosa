@@ -20,8 +20,8 @@ async function invitation(uid) {
 }
 const unused = async invite => assert.equal((await db.collection('invitations').doc(invite.hash).get()).data().usedAt, null);
 const contexts = [];
-async function context(browser, { ios = false, standalone = false, embedded = false, serviceWorkers = 'allow' } = {}) {
-  const ctx = await browser.newContext({ ...(ios ? devices['iPhone 13'] : devices['Pixel 7']), bypassCSP: true, serviceWorkers,
+async function context(browser, { ios = false, standalone = false, embedded = false } = {}) {
+  const ctx = await browser.newContext({ ...(ios ? devices['iPhone 13'] : devices['Pixel 7']), bypassCSP: true,
     ...(embedded ? { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 [FBAN/Messenger;FBAV/1]' } : {}) });
   // Only the demo Auth endpoint needs the CSP bypass. This does not assert real iOS installation support.
   if (standalone) await ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
@@ -32,6 +32,9 @@ const home = page => shown(page.locator('.app-shell'));
 async function noOverflow(page) { assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); }
 test('navigation réelle Chromium et WebKit, comptes fictifs et stockage séparé', { timeout: 240000 }, async t => {
   const chrome = await chromium.launch({ headless: true }), safari = await webkit.launch({ headless: true });
+  t.afterEach(async () => {
+    for (const ctx of contexts.splice(0)) await ctx.close();
+  });
   try {
     await t.test('Safari → nouvelle icône : copie du seul cookie simulée, connexion puis réouverture persistante', async () => {
       const inv = await invitation(), browser = await context(safari, { ios: true }), page = await browser.newPage();
@@ -190,23 +193,26 @@ test('navigation réelle Chromium et WebKit, comptes fictifs et stockage sépar�
       await noOverflow(page);
     });
     for (const ios of [false, true]) await t.test('ajout familial et reprise sans doublon sur ' + (ios ? 'WebKit' : 'Chromium'), async () => {
-      // Let Playwright intercept these three API calls directly, including on WebKit.
-      const inv = await invitation(), ctx = await context(ios ? safari : chrome, { ios, standalone: true, serviceWorkers: 'block' });
+      const inv = await invitation(), ctx = await context(ios ? safari : chrome, { ios, standalone: true });
       const page = await ctx.newPage(), button = name => page.getByRole('button', { name, exact: true });
-      // Keep the cross-origin Auth emulator handshake outside Playwright's routing layer.
       await page.goto(inv.url); await button('Ouvrir mon album').click(); await home(page);
       assert.equal(await button('Admin').count(), 0);
       assert.equal(await page.getByText('Portrait général').count(), 0);
-      const uploads = [], checks = [];
-      await page.route('**/api/households', route => route.fulfill({ json: [{ id: 'demo', name: 'Chez Mamie', branches: [] }] }));
-      await page.route('**/api/uploads', route => {
-        const { uploadId, recipientIds, caption } = route.request().postDataJSON();
-        uploads.push({ uploadId, recipientIds, caption });
-        return uploads.length === 2 ? route.abort() : route.fulfill({ json: { id: 'demo' } });
-      });
-      await page.route('**/api/uploads/status', route => {
-        checks.push(route.request().postDataJSON());
-        return route.fulfill({ json: { stored: true } });
+      // Keep the real service worker, session and emulator. Lose only the
+      // acknowledgement of the second successful write, never the write itself.
+      await page.evaluate(() => {
+        const send = window.fetch.bind(window);
+        const uploads = [], checks = [];
+        window.uploadReport = { uploads, checks };
+        window.fetch = async (url, options) => {
+          if (url === '/api/uploads/status') checks.push(JSON.parse(options.body));
+          if (url !== '/api/uploads') return send(url, options);
+          const { uploadId, recipientIds, caption } = JSON.parse(options.body);
+          uploads.push({ uploadId, recipientIds, caption });
+          const response = await send(url, options);
+          if (uploads.length === 2 && response.ok) throw new TypeError('Simulated lost response');
+          return response;
+        };
       });
       await button('Ajouter').click();
       const buffer = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#ed905f' } }).png().toBuffer();
@@ -214,23 +220,27 @@ test('navigation réelle Chromium et WebKit, comptes fictifs et stockage sépar�
       await shown(button('Recadrer la photo 3'));
       assert.equal(await page.locator('input[type=text]').count(), 0);
       await page.locator('.compose-choose').click();
-      const recipient = page.getByRole('checkbox');
+      const recipient = page.getByRole('checkbox', { name: /Foyer Démo/ });
       assert.equal(await recipient.isChecked(), false);
       await recipient.check();
       await button('Garder mon choix (1)').click();
       await button('Notre album').click(); await button('Ajouter').click();
       await button('Envoyer 3 photos à 1 foyer').click();
-      await shown(page.locator('dialog').getByText('Chez Mamie'));
-      assert.equal(uploads.length, 0);
+      await shown(page.locator('dialog').getByText('Foyer Démo', { exact: true }));
+      assert.equal(await page.evaluate(() => window.uploadReport.uploads.length), 0);
       await button('Confirmer l’envoi').click();
       await button('Vérifier et reprendre').click();
       await shown(button('Voir mes envois'));
+      const { uploads, checks } = await page.evaluate(() => window.uploadReport);
       assert.deepEqual(checks, [{ uploadId: uploads[1].uploadId }]);
       assert.equal(uploads.length, 3);
       assert.equal(new Set(uploads.map(u => u.uploadId)).size, 3);
-      assert(uploads.every(u => u.caption === undefined && u.recipientIds.join() === 'demo'));
+      assert(uploads.every(u => u.caption === undefined && u.recipientIds.join() === 'browser-home'));
+      const saved = await db.collection('photos').where('ownerUid', '==', inv.id).get();
+      assert.equal(saved.size, 3);
       await button('Voir mes envois').click();
       await shown(page.locator('.segmented .active').filter({ hasText: 'Mes envois' }));
+      await shown(page.locator('.photo-card').nth(2));
       await noOverflow(page);
     });
     await t.test('deux invitations dans deux onglets identifient toujours le compte choisi', async () => {
