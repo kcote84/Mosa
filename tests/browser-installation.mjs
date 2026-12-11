@@ -193,6 +193,10 @@ test('navigation réelle Chromium et WebKit, comptes fictifs et stockage sépar�
       // Let Playwright intercept these three API calls directly, including on WebKit.
       const inv = await invitation(), ctx = await context(ios ? safari : chrome, { ios, standalone: true, serviceWorkers: 'block' });
       const page = await ctx.newPage(), button = name => page.getByRole('button', { name, exact: true });
+      // Keep the cross-origin Auth emulator handshake outside Playwright's routing layer.
+      await page.goto(inv.url); await button('Ouvrir mon album').click(); await home(page);
+      assert.equal(await button('Admin').count(), 0);
+      assert.equal(await page.getByText('Portrait général').count(), 0);
       const uploads = [], checks = [];
       await page.route('**/api/households', route => route.fulfill({ json: [{ id: 'demo', name: 'Chez Mamie', branches: [] }] }));
       await page.route('**/api/uploads', route => {
@@ -204,9 +208,6 @@ test('navigation réelle Chromium et WebKit, comptes fictifs et stockage sépar�
         checks.push(route.request().postDataJSON());
         return route.fulfill({ json: { stored: true } });
       });
-      await page.goto(inv.url); await button('Ouvrir mon album').click(); await home(page);
-      assert.equal(await button('Admin').count(), 0);
-      assert.equal(await page.getByText('Portrait général').count(), 0);
       await button('Ajouter').click();
       const buffer = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#ed905f' } }).png().toBuffer();
       await page.locator('input[type=file]').setInputFiles([1, 2, 3].map(i => ({ name: 'demo-' + i + '.png', buffer, mimeType: 'image/png' })));
