@@ -1,0 +1,123 @@
+.mosa-welcome {
+  --welcome-muted: #4a6459;
+  --welcome-line: #d9e0d5;
+  --welcome-pad: 20px;
+  width: min(100%, 460px);
+  min-height: 100vh;
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top, 0px) max(var(--welcome-pad), env(safe-area-inset-right, 0px))
+    env(safe-area-inset-bottom, 0px) max(var(--welcome-pad), env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.mosa-welcome > * { flex-shrink: 0; min-width: 0; }
+.mosa-welcome p { margin: 0 0 14px; line-height: 1.4; color: var(--welcome-muted); }
+.mosa-welcome :is(h1, h2) { font: 600 32px/1.09 'Fredoka', sans-serif; letter-spacing: -.4px; margin: 0; }
+.mosa-welcome h2 { font-size: 24px; margin-bottom: 12px; }
+.mosa-welcome button { touch-action: manipulation; line-height: 1.24; }
+.mosa-welcome .button { font-size: 17px; min-height: 53px; border-radius: 16px; padding: 13px 12px; }
+.mosa-welcome .button.secondary { border-color: #9eafa3; }
+.mosa-welcome .text-button { min-height: 46px; gap: 6px; font-size: 16px; }
+.mosa-welcome > .text-button { align-self: center; text-align: center; text-decoration: underline; text-underline-offset: 4px; }
+.welcome-header {
+  min-height: 72px;
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid #e9e6d9;
+}
+.welcome-header .wordmark { font-size: 32px; line-height: 1; letter-spacing: -.7px; margin-right: auto; }
+.welcome-header .language-toggle { padding: 0 3px; background: #eaece1; border-radius: 14px; }
+.welcome-header .language-toggle button { padding: 0; min-width: 41px; min-height: 40px; border-radius: 11px; font-size: 15px; color: var(--green); }
+.welcome-header .language-toggle :is(.selected, [aria-pressed="true"]) { background: var(--white); box-shadow: 0 1px 4px #173e3120; }
+.welcome-header .text-button { padding: 5px; }
+.welcome-postcards {
+  height: 122px;
+  width: min(100%, 236px);
+  position: relative;
+  margin: 0 auto 16px;
+  isolation: isolate;
+  pointer-events: none;
+}
+.welcome-invited .welcome-postcards { width: min(100%, 350px); height: 187px; margin: 14px auto 24px; }
+.welcome-postcards .mascot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 59%;
+  height: 118%;
+  filter: drop-shadow(0 6px 5px #24391e18);
+}
+.welcome-postcards svg {
+  position: absolute;
+  top: 15%;
+  width: 32%;
+  height: 69%;
+  padding: 6px 6px 15px;
+  border-radius: 9px;
+  background: white;
+  box-shadow: 0 4px 12px #49371b20;
+}
+.welcome-postcards svg:first-child { left: 5%; transform: rotate(-14deg); }
+.welcome-postcards svg:nth-child(2) { right: 6%; transform: rotate(14deg); }
+.mosa-welcome .welcome-tag { color: #94412b; font-size: 13px; font-weight: 800; letter-spacing: 1.25px; margin-bottom: 6px; }
+.mosa-welcome .welcome-sub { max-width: 330px; margin: 7px auto 0; }
+.welcome-household {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  background: var(--white);
+  border: 1px solid var(--welcome-line);
+  border-radius: 19px;
+  margin: 16px 0;
+  padding: 15px;
+  font-size: 15px;
+  color: var(--welcome-muted);
+}
+.welcome-invited .welcome-household { margin-top: 23px; }
+.welcome-household span { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 50%; background: #dfeddf; color: var(--green); }
+.welcome-household strong { display: block; font-size: 19px; color: var(--green); font-weight: 800; }
+.mosa-welcome :is(.welcome-once, .welcome-private) { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; margin: 0; }
+.mosa-welcome .welcome-private { font-size: 14px; gap: 6px; margin: 18px 0 14px; }
+.welcome-invited .welcome-private { margin-top: 0; }
+.welcome-actions { display: grid; gap: 12px; padding-top: 14px; margin-top: auto; }
+.welcome-links { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 0; }
+.welcome-links .text-button { padding: 4px 0; text-decoration: underline; text-underline-offset: 4px; }
+.welcome-links .text-button:last-child { text-align: right; }
+.mosa-welcome .modal, .mosa-welcome .notice { text-align: left; }
+.mosa-welcome details { text-align: left; margin-top: 12px; }
+.mosa-welcome summary { cursor: pointer; font-weight: 800; padding: 12px 0; }
+.mosa-welcome summary:focus-visible { outline: 3px solid #994427; outline-offset: 2px; }
+.mosa-welcome .guide-note { padding: 14px; background: #dfeddf; border-radius: 14px; color: var(--green); }
+.mosa-welcome ol { padding-left: 24px; margin: 12px 0; line-height: 1.45; }
+.mosa-welcome .button + p { margin-top: 12px; }
+.mosa-welcome .button + .button { margin-top: 8px; }
+.mosa-welcome .welcome-actions .button { margin-top: 0; }
+@media (max-width: 375px), (max-height: 780px) {
+  .mosa-welcome { --welcome-pad: 16px; }
+  .welcome-header { min-height: 64px; margin-bottom: 10px; gap: 7px; }
+  .welcome-header .wordmark { font-size: 27px; }
+  .welcome-header .language-toggle button { min-width: 37px; }
+  .mosa-welcome h1 { font-size: 29px; }
+  .welcome-invited .welcome-postcards { height: min(160px, 20svh); width: min(100%, 38svh); margin: 8px auto 15px; }
+  .welcome-invited .welcome-household { margin: 15px 0 12px; }
+  .welcome-links .text-button { font-size: 15px; }
+}
+@media (max-width: 345px) {
+  .mosa-welcome { --welcome-pad: 13px; }
+  .welcome-header .language-toggle button { min-width: 35px; }
+  .welcome-links .text-button { font-size: 14px; }
+}
+@media (min-width: 601px) {
+  .mosa-welcome { min-height: min(100svh, 880px); padding-top: 20px; }
+}

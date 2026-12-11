@@ -20,11 +20,14 @@ export async function signInInstallation(customToken, previousUid) {
   if ((auth.currentUser?.uid || null) !== previousUid) throw new Error('confirm_account_switch');
   await signInWithCustomToken(auth, customToken);
 }
-export async function request(path, { method = 'GET', body, anonymous = false, optionalAuth = false, blob = false, signal } = {}) {
+export async function request(path, { method = 'GET', body, anonymous = false, optionalAuth = false, blob = false, signal, expectedUid } = {}) {
   const headers = {};
   if (!anonymous) {
-    if (!auth?.currentUser) throw new Error('sign_in_required');
-    headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
+    const user = auth?.currentUser;
+    if (!user || (expectedUid && user.uid !== expectedUid)) throw new Error('sign_in_required');
+    const idToken = await user.getIdToken();
+    if (auth.currentUser?.uid !== user.uid) throw new Error('sign_in_required');
+    headers.Authorization = `Bearer ${idToken}`;
   } else if (optionalAuth && auth?.currentUser) {
     try { headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`; } catch { /* A fresh invitation can recover an expired local session. */ }
   }
@@ -32,7 +35,7 @@ export async function request(path, { method = 'GET', body, anonymous = false, o
   const response = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || 'server_error');
+    throw Object.assign(new Error(error.error || 'server_error'), { status: response.status });
   }
   return blob ? response.blob() : response.json();
 }

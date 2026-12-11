@@ -1,0 +1,101 @@
+/* Signed-in shell and photo selection. */
+.upload-page[hidden] { display: none !important; }
+.app-shell { --leaf: #deeddf; --ink: #153f34; --rust: #a33b22; }
+.app-shell .avatar { width: 42px; height: 42px; background: #ffdabd; color: var(--ink); font-weight: 900; border-width: 2px; }
+.app-shell .language-toggle { border-radius: 14px; padding: 0; background: #ebede2; }
+.app-shell .language-toggle button { min-width: 43px; min-height: 40px; color: var(--ink); border-radius: 12px; font-size: 15px; }
+.app-shell .language-toggle .selected { box-shadow: 0 1px 5px #173e3129; }
+.app-shell .main-content { overflow-wrap: anywhere; }
+.home-install { margin-block: 16px; }
+.home-install .button { width: 100%; }
+.app-shell .hero h1 { font-family: Fredoka, sans-serif; font-weight: 600; letter-spacing: -.35px; }
+.app-shell .hero-copy > p:not(.eyebrow), .app-shell .photo-meta strong { font-size: 16px; }
+.app-shell .hero-copy > p:not(.eyebrow) { color: #4a5e4e; }
+.app-shell .hero-note, .app-shell .stat-card div > span, .app-shell .photo-meta > span { color: #476254; font-size: 14px; }
+.app-shell .segmented button { color: #435e54; font-size: 15px; }
+.app-shell .page-heading h1, .compose h1, .compose h2 { font-family: Fredoka, sans-serif; font-weight: 600; letter-spacing: -.35px; }
+.draft-link { display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--leaf); color: var(--ink); border: 0; width: 100%; min-height: 46px; font-weight: 800; }
+.compose { max-width: 830px; margin: auto; color: var(--ink); display: flex; flex-direction: column; }
+.compose-title p { text-transform: uppercase; font-weight: 900; color: var(--rust); letter-spacing: 1.5px; font-size: 13px; line-height: 18px; margin: 0 0 5px; }
+.compose h1 { font-size: clamp(31px, 3vw, 40px); margin: 0 0 13px; }
+.compose h2 { font-size: 21px; margin: 0; }
+.compose h2 small { font: 900 14px 'Nunito Sans', sans-serif; }
+.compose .dropzone { min-height: 185px; }
+.compose .dropzone > span:last-child { font-size: 15px; color: #486559; }
+.compose-summary, .compose-actions { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
+.compose-summary { margin-bottom: 11px; }
+.compose button:not(.button), .compose-cancel { color: inherit; font-weight: 800; border: 0; }
+.compose button.dropzone { border: 2px dashed #b9c9b8; }
+.compose-more, .compose-crop, .compose-actions button, .compose-cancel { display: inline-flex; gap: 5px; align-items: center; justify-content: center; min-height: 44px; background: transparent; }
+.compose-more { background: var(--leaf); padding: 8px 12px; border-radius: 14px; }
+.compose-grid { display: grid; gap: 12px 9px; grid-template-columns: repeat(auto-fill,minmax(140px,1fr)); }
+.compose-item { position: relative; min-width: 0; }
+.compose-item img { width: 100%; aspect-ratio: .9; border-radius: 16px; object-fit: cover; display: block; }
+.compose-remove { position: absolute; width: 44px; height: 44px; top: 0; right: 0; display: grid; place-items: center; background: transparent; }
+.compose-remove::before { content: ''; position: absolute; width: 30px; height: 30px; border-radius: 50%; background: #fffefa; box-shadow: 0 2px 5px #173e313b; }
+.compose-remove svg { position: relative; }
+.compose-crop { width: 100%; font-size: 15px; padding: 0; }
+.compose-recipients { border-top: 1px solid #dedfce; margin-top: 19px; padding: 17px 0 20px; }
+.compose-recipients h2 { margin: 0 0 10px; }
+.compose button.compose-choose { display: flex; align-items: center; text-align: left; gap: 12px; background: #fffefa; width: 100%; padding: 12px; border: 1px solid #d6ded1; border-radius: 20px; min-height: 74px; }
+.compose-choose > span:first-child { background: var(--leaf); border-radius: 50%; width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
+.compose-choose > span:nth-child(2) { flex: 1; min-width: 0; }
+.compose-choose strong, .compose-choose small { display: block; line-height: 1.25; }
+.compose-choose strong { font-size: 18px; font-weight: 900; }
+.compose-choose small, .compose-note { font-size: 15px; color: #415d5e; font-weight: 500; }
+.compose-actions { justify-content: space-around; margin-bottom: 10px; }
+.compose-actions button, .compose-cancel { background: transparent; gap: 10px; text-decoration: underline; text-underline-offset: 4px; padding: 0; }
+.compose-note { background: var(--leaf); border-radius: 16px; padding: 11px 13px; line-height: 1.4; display: flex; align-items: center; gap: 10px; }
+.compose-note svg { flex: none; }
+.compose-send { margin-top: auto; position: sticky; bottom: 0; z-index: 1; padding: 10px 0 16px; background: linear-gradient(transparent, var(--cream) 10px); }
+.compose-send .button { min-height: 53px; border-radius: 16px; font-weight: 900; padding: 11px 8px; }
+.compose-cancel { width: 100%; margin-top: 5px; }
+.compose-names { padding-left: 22px; font-weight: 800; line-height: 1.6; overflow-wrap: anywhere; }
+.modal label.recipient { flex-direction: row; margin: 0; overflow-wrap: anywhere; }
+.modal .recipient strong { font-size: 17px; }
+.modal .recipient small { font-size: 14px; color: #496052; }
+.modal .recipient input { width: 22px; height: 22px; flex: none; }
+.modal .family-filter { flex-wrap: wrap; }
+.modal .family-filter button { white-space: normal; font-size: 15px; }
+.recipient-save { position: sticky; padding-top: 14px; bottom: -2px; background: #fffaf2; }
+@media (max-width: 900px) {
+  .app-shell { --nav-height: calc(75px + env(safe-area-inset-bottom, 0px)); --bar-height: calc(72px + env(safe-area-inset-top, 0px)); }
+  .app-shell .topbar { height: var(--bar-height); margin: 0 20px; padding: env(safe-area-inset-top, 0px) 0 0; }
+  .app-shell .mobile-wordmark { display: inline-flex; align-items: center; font-size: 32px; letter-spacing: -.5px; }
+  .mobile-wordmark .mascot { width: 52px; height: 52px; margin-right: 4px; }
+  .app-shell .topbar-right { gap: 12px; }
+  .app-shell .mobile-nav { background: #fffefa; padding: 7px 6px calc(7px + env(safe-area-inset-bottom, 0px)); height: var(--nav-height); border-color: #d8dfd0; }
+  .app-shell .mobile-nav button { flex: 1; min-width: 0; padding: 4px 0; color: #435e54; font-size: clamp(11px, 3.5vw, 14px); line-height: 1.1; border-radius: 14px; }
+  .app-shell .mobile-nav button.active { background: #e2ecdc; color: var(--ink); }
+  .app-shell .mobile-nav button.active svg { stroke: var(--rust); }
+  .app-shell.is-admin .mobile-nav button { font-size: clamp(11px, 3vw, 14px); }
+  .adding .main-content { padding: 0 20px var(--nav-height); margin: 0 auto; }
+  .compose { min-height: calc(100vh - var(--nav-height) - var(--bar-height)); min-height: calc(100dvh - var(--nav-height) - var(--bar-height)); padding-top: 15px; }
+  .compose-send { bottom: var(--nav-height); }
+  .app-shell .app-footer { padding-bottom: calc(var(--nav-height) + 24px); }
+}
+@media (max-width: 505px) {
+  .compose-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 370px) {
+  .app-shell .topbar { margin: 0 13px; }
+  .app-shell .topbar-right { gap: 6px; }
+  .app-shell .mobile-wordmark { font-size: 28px; }
+  .mobile-wordmark .mascot { width: 43px; height: 43px; }
+  .adding .main-content { padding-inline: 13px; }
+  .compose-crop { font-size: 13px; gap: 3px; }
+  .compose-actions, .compose-send .button { font-size: 14px; }
+}
+@media (max-height: 645px) {
+  .compose-send { position: static; }
+}
+@media (max-height: 780px) and (min-height: 646px) {
+  .compose { padding-top: 9px; }
+  .compose h1 { margin-bottom: 7px; }
+  .compose-recipients { padding-block: 10px 5px; margin-top: 8px; }
+  .compose-actions { margin-bottom: 4px; }
+  .compose-send { padding-bottom: 9px; }
+}
+@media (max-width: 360px) {
+  .app-shell .segmented button { padding-inline: 7px; font-size: 14px; }
+}

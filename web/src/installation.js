@@ -3,8 +3,9 @@ const PROOF = 'mosa-installation-proof';
 export function installationEnvironment(navigator, mediaStandalone = false) {
   const ua = navigator.userAgent || '';
   return { standalone: navigator.standalone === true || mediaStandalone,
+    android: /Android/i.test(ua),
     ios: /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
-    embedded: /FBAN|FBAV|Instagram|Messenger|\bwv\b|Line\//i.test(ua) };
+    embedded: /FBAN|FBAV|FB_IAB|Instagram|Messenger|\bwv\b|Line\/|TikTok|BytedanceWebview/i.test(ua) };
 }
 export function rememberInvitation(storage, token, expiresAt = Date.now() + 48 * 3600000) {
   try { token ? storage.setItem(PENDING, JSON.stringify({ token, expiresAt })) : storage.removeItem(PENDING); } catch { /* Cookie relay still works if session storage is unavailable. */ }
@@ -36,6 +37,9 @@ export function installationProof(storage, flowId, crypto, expiresAt = Date.now(
   } catch { throw new Error('installation_storage'); }
 }
 export function clearInstallationProof(storage, flowId) { try { storage.removeItem(`${PROOF}:${flowId}`); } catch { /* Session already established. */ } }
-export function canAutomaticallyConnect({ flow, userId, standalone, paused = false }) {
-  return Boolean(flow?.installApproved && !userId && standalone && !paused);
+export function canAutomaticallyConnect({ flow, userId, standalone, paused = false, invitation, now = Date.now() }) {
+  // Only an approved browser-to-icon handoff can skip the name check.
+  // Opening or pasting a personal invitation always leaves the choice to the person.
+  return Boolean(flow?.installApproved && !userId && standalone && !paused && !invitation &&
+    (flow.expiresAt == null || flow.expiresAt > now));
 }

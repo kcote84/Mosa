@@ -1,6 +1,7 @@
 import express from 'express';
 import { randomBytes, createHash } from 'node:crypto';
 import sharp from 'sharp';
+import { uploadKey, fingerprint, receipt, storePhoto } from './photo-upload.js';
 import { FieldValue, FieldPath, Timestamp } from 'firebase-admin/firestore';
 import { db, auth, bucket, local, projectId } from './firebase.js';
 import { canSendTo, isRecipient, canReadPhoto, canDeletePhoto, cleanName, cleanBranches, normalizeSettings, DEFAULT_SETTINGS } from './policy.js';
@@ -149,7 +150,16 @@ api.get('/photos', memberAuth, wrap(async (req, res) => {
   res.json({ photos: page, total, nextOffset: photos.length > 60 ? Buffer.from(JSON.stringify([last.createdAt, last.id])).toString('base64url') : null });
 }));
 api.get('/photos/:id/image', memberAuth, wrap((req, res) => sendImage(req, res)));
-api.post('/photos', memberAuth, wrap(async (req, res) => {
+api.post('/uploads/status', memberAuth, wrap(async (req, res) => {
+  await throttle(req, `verify-upload:${req.member.id}`, 100);
+  const id = uploadKey(req.member.id, req.body?.uploadId);
+  const photo = await get('photos', id);
+  res.json({ stored: Boolean(receipt(photo, req.member.id)) });
+}));
+
+// Keep older clients working. A new client must never fall back to a non-idempotent route.
+api.post(['/photos', '/uploads'], memberAuth, wrap(async (req, res) => {
+  const key = /^\/photos\/?$/i.test(req.path) ? null : uploadKey(req.member.id, req.body?.uploadId);
   await throttle(req, `upload:${req.member.id}`, 100);
   const ids = req.body.recipientIds;
   if (!Array.isArray(ids) || !ids.length || ids.length > 30 || ids.some(v => typeof v !== 'string')) throw fail('choose_recipients');
@@ -160,24 +170,26 @@ api.post('/photos', memberAuth, wrap(async (req, res) => {
   if (typeof input !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(input)) throw fail('unsupported_image');
   const image = Buffer.from(input.slice(input.indexOf(',') + 1), 'base64');
   if (!image.length || image.length > 8 * 1024 * 1024) throw fail('image_too_large', 413);
+  const fit = ['contain', 'cover'].includes(req.body.fit) ? req.body.fit : 'contain';
+  const caption = key ? '' : text(req.body.caption);
+  const uploadFingerprint = key && fingerprint({ image, recipientIds, fit, caption });
+  if (key) {
+    const prior = receipt(await get('photos', key), req.member.id, uploadFingerprint);
+    if (prior) return res.json(prior);
+  }
   let optimized, info, thumb;
   try {
     const result = await sharp(image, { limitInputPixels: 20_000_000, animated: false }).rotate().resize({ width: 1920, height: 1920, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#FFF8EF' }).jpeg({ quality: 84, mozjpeg: true }).toBuffer({ resolveWithObject: true });
     optimized = result.data; info = result.info;
     thumb = await sharp(optimized).resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
   } catch { throw fail('invalid_image'); }
-  const ref = db.collection('photos').doc();
-  const storagePath = `photos/${ref.id}/photo.jpg`, thumbPath = `photos/${ref.id}/thumb.jpg`;
-  try {
-    await Promise.all([bucket.file(storagePath).save(optimized, { contentType: 'image/jpeg', metadata: { cacheControl: 'private, no-store' } }), bucket.file(thumbPath).save(thumb, { contentType: 'image/jpeg', metadata: { cacheControl: 'private, no-store' } })]);
-    const batch = db.batch();
-    batch.set(ref, { ownerUid: req.member.id, ownerHouseholdId: req.member.householdId, ownerName: req.member.name,
-      recipientIds, visibleTo: recipientIds, hiddenFor: [], caption: text(req.body.caption), fit: ['contain', 'cover'].includes(req.body.fit) ? req.body.fit : 'contain',
-      storagePath, thumbPath, sha256: hash(optimized), bytes: optimized.length, width: info.width, height: info.height, createdAt: now(), deleted: false });
-    recipientIds.forEach(id => albumChanged(batch, id));
-    await batch.commit();
-  } catch (e) { await Promise.allSettled([bucket.file(storagePath).delete({ ignoreNotFound: true }), bucket.file(thumbPath).delete({ ignoreNotFound: true })]); throw e; }
-  res.status(201).json({ id: ref.id, bytes: optimized.length, width: info.width, height: info.height });
+  const ref = key ? db.collection('photos').doc(key) : db.collection('photos').doc();
+  const { created, result } = await storePhoto({ db, bucket, ref, optimized, thumb, albumChanged, metadata: {
+    ownerUid: req.member.id, ownerHouseholdId: req.member.householdId, ownerName: req.member.name,
+    recipientIds, visibleTo: recipientIds, hiddenFor: [], caption, fit, ...(key && { uploadFingerprint }),
+    sha256: hash(optimized), bytes: optimized.length, width: info.width, height: info.height, createdAt: now(), deleted: false
+  } });
+  res.status(created ? 201 : 200).json(result);
 }));
 api.post('/photos/:id/hide', memberAuth, wrap(async (req, res) => {
   const photo = await get('photos', req.params.id);

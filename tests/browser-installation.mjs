@@ -20,8 +20,8 @@ async function invitation(uid) {
 }
 const unused = async invite => assert.equal((await db.collection('invitations').doc(invite.hash).get()).data().usedAt, null);
 const contexts = [];
-async function context(browser, { ios = false, standalone = false, embedded = false } = {}) {
-  const ctx = await browser.newContext({ ...(ios ? devices['iPhone 13'] : devices['Pixel 7']), bypassCSP: true,
+async function context(browser, { ios = false, standalone = false, embedded = false, serviceWorkers = 'allow' } = {}) {
+  const ctx = await browser.newContext({ ...(ios ? devices['iPhone 13'] : devices['Pixel 7']), bypassCSP: true, serviceWorkers,
     ...(embedded ? { userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 [FBAN/Messenger;FBAV/1]' } : {}) });
   // Only the demo Auth endpoint needs the CSP bypass. This does not assert real iOS installation support.
   if (standalone) await ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
@@ -75,7 +75,7 @@ test('navigation réelle Chromium et WebKit, comptes fictifs et stockage sépar�
     });
     await t.test('icône iPhone déjà installée, sans cookie copié : collage direct et bon foyer', async () => {
       const inv = await invitation(), ctx = await context(safari, { ios: true, standalone: true }), page = await ctx.newPage();
-      await page.goto(origin); await page.getByLabel('Mon lien personnel').fill(inv.url);
+      await page.goto(origin); await page.getByLabel('Mon lien personnel').fill('Allô ! Voici ton invitation Mosa.\n' + inv.url);
       await page.getByRole('button', { name: 'Me connecter', exact: true }).click();
       await page.getByRole('button', { name: 'Ouvrir mon album' }).click(); await home(page);
       assert.match(await page.locator('h1').innerText(), new RegExp(inv.id));
@@ -119,6 +119,22 @@ test('navigation réelle Chromium et WebKit, comptes fictifs et stockage sépar�
       const icon = await app.newPage(); await icon.goto(origin); await home(icon);
       assert.match(await icon.locator('h1').innerText(), new RegExp(inv.id));
     });
+    await t.test('un lien rouvert sur le même compte peut préparer une icône sans réclamer le lien à nouveau', async () => {
+      const inv = await invitation(), ctx = await context(safari, { ios: true }), page = await ctx.newPage();
+      await page.goto(inv.url);
+      await page.getByRole('button', { name: 'Continuer dans le navigateur' }).click();
+      await home(page);
+      await page.goto(inv.url);
+      await shown(page.getByText('Tu es déjà connecté au bon compte.'));
+      await page.getByRole('button', { name: 'Ajouter Mosa à mon téléphone' }).click();
+      await shown(page.getByRole('heading', { name: 'Ajoute Mosa à ton téléphone' }));
+      await page.reload();
+      await shown(page.getByRole('heading', { name: 'Ajoute Mosa à ton téléphone' }));
+      const app = await context(safari, { ios: true, standalone: true });
+      await app.addCookies((await ctx.cookies()).filter(c => c.name === '__session'));
+      const icon = await app.newPage(); await icon.goto(origin); await home(icon);
+      assert.match(await icon.locator('h1').innerText(), new RegExp(inv.id));
+    });
     await t.test('sans invitation, interruption avant préparation et retour avec le même lien', async () => {
       const inv = await invitation(), ctx = await context(chrome), page = await ctx.newPage();
       await page.goto(origin); await shown(page.getByLabel('Mon lien personnel'));
@@ -149,8 +165,72 @@ test('navigation réelle Chromium et WebKit, comptes fictifs et stockage sépar�
       await page.getByLabel('Mon lien personnel').fill(inv.url); await page.getByRole('button', { name: 'Me connecter', exact: true }).click();
       await page.getByRole('button', { name: 'Ouvrir mon album' }).click(); await home(page);
       await shown(page.getByRole('img', { name: 'demo-partage.jpg', exact: true }));
-      await shown(page.getByText('1 photo(s) reçues depuis ta galerie.', { exact: false }));
+      await shown(page.getByText('1 photo reçue depuis ta galerie.', { exact: false }));
       assert.equal(await page.locator('input[type="checkbox"]:checked').count(), 0);
+    });
+    await t.test('le portrait est réservé au rôle admin et ouvrir Inviter ne génère aucun lien', async () => {
+      const inv = await invitation();
+      await db.collection('members').doc(inv.id).update({ role: 'admin' });
+      const ctx = await context(chrome, { standalone: true }), page = await ctx.newPage();
+      const button = name => page.getByRole('button', { name, exact: true });
+      let created = 0;
+      await page.route('**/api/admin/invitations', route => {
+        created++;
+        return route.fulfill({ json: { token: 'a'.repeat(43), memberName: 'Camille ' + inv.id, expiresAt: Date.now() + 60000 } });
+      });
+      await page.goto(inv.url); await button('Ouvrir mon album').click();
+      await shown(page.getByRole('heading', { name: 'Portrait général' }));
+      await button('Inviter').first().click();
+      await page.locator('dialog select').selectOption(inv.id);
+      assert.equal(created, 0);
+      await button('Créer le lien personnel').click();
+      await shown(button('Copier le lien'));
+      assert.equal(created, 1);
+      assert.equal(await button('Partager le lien').count(), 0);
+      await noOverflow(page);
+    });
+    for (const ios of [false, true]) await t.test('ajout familial et reprise sans doublon sur ' + (ios ? 'WebKit' : 'Chromium'), async () => {
+      // Let Playwright intercept these three API calls directly, including on WebKit.
+      const inv = await invitation(), ctx = await context(ios ? safari : chrome, { ios, standalone: true, serviceWorkers: 'block' });
+      const page = await ctx.newPage(), button = name => page.getByRole('button', { name, exact: true });
+      const uploads = [], checks = [];
+      await page.route('**/api/households', route => route.fulfill({ json: [{ id: 'demo', name: 'Chez Mamie', branches: [] }] }));
+      await page.route('**/api/uploads', route => {
+        const { uploadId, recipientIds, caption } = route.request().postDataJSON();
+        uploads.push({ uploadId, recipientIds, caption });
+        return uploads.length === 2 ? route.abort() : route.fulfill({ json: { id: 'demo' } });
+      });
+      await page.route('**/api/uploads/status', route => {
+        checks.push(route.request().postDataJSON());
+        return route.fulfill({ json: { stored: true } });
+      });
+      await page.goto(inv.url); await button('Ouvrir mon album').click(); await home(page);
+      assert.equal(await button('Admin').count(), 0);
+      assert.equal(await page.getByText('Portrait général').count(), 0);
+      await button('Ajouter').click();
+      const buffer = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#ed905f' } }).png().toBuffer();
+      await page.locator('input[type=file]').setInputFiles([1, 2, 3].map(i => ({ name: 'demo-' + i + '.png', buffer, mimeType: 'image/png' })));
+      await shown(button('Recadrer la photo 3'));
+      assert.equal(await page.locator('input[type=text]').count(), 0);
+      await page.locator('.compose-choose').click();
+      const recipient = page.getByRole('checkbox');
+      assert.equal(await recipient.isChecked(), false);
+      await recipient.check();
+      await button('Garder mon choix (1)').click();
+      await button('Notre album').click(); await button('Ajouter').click();
+      await button('Envoyer 3 photos à 1 foyer').click();
+      await shown(page.locator('dialog').getByText('Chez Mamie'));
+      assert.equal(uploads.length, 0);
+      await button('Confirmer l’envoi').click();
+      await button('Vérifier et reprendre').click();
+      await shown(button('Voir mes envois'));
+      assert.deepEqual(checks, [{ uploadId: uploads[1].uploadId }]);
+      assert.equal(uploads.length, 3);
+      assert.equal(new Set(uploads.map(u => u.uploadId)).size, 3);
+      assert(uploads.every(u => u.caption === undefined && u.recipientIds.join() === 'demo'));
+      await button('Voir mes envois').click();
+      await shown(page.locator('.segmented .active').filter({ hasText: 'Mes envois' }));
+      await noOverflow(page);
     });
     await t.test('deux invitations dans deux onglets identifient toujours le compte choisi', async () => {
       const first = await invitation(), second = await invitation(), ctx = await context(chrome, { standalone: true });

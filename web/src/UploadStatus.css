@@ -1,0 +1,195 @@
+.upload-status {
+  width: 100%;
+  max-width: 32rem;
+  margin: 15px auto 16px;
+  display: flex;
+  flex-direction: column;
+  min-height: min(41.5rem, calc(100svh - var(--bar-height, 90px) - var(--nav-height, 75px) - 31px));
+  overflow-wrap: anywhere;
+  color: var(--green);
+  font-size: 1rem;
+  line-height: 1.36;
+}
+
+.upload-status__hero {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 162px;
+  height: 120px;
+  margin: -4px auto 3px;
+}
+
+.upload-status__hero .mascot {
+  width: 144px;
+  height: 144px;
+}
+
+.upload-status__hero > span,
+.upload-status__thumb > span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.upload-status__hero > span {
+  right: 4px;
+  bottom: 2px;
+  width: 46px;
+  height: 46px;
+  color: white;
+  background: #286440;
+  border: 4px solid var(--cream);
+}
+
+.upload-status--paused .upload-status__hero > span { background: #a44325; }
+
+.upload-status h1 {
+  margin: 0;
+  text-align: center;
+  font: 600 2rem/1.09 'Fredoka', sans-serif;
+  letter-spacing: -0.4px;
+}
+
+.upload-status__destination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 6px 0 0;
+  font-size: 1.125rem;
+  line-height: 1.3;
+  text-align: center;
+  color: #4a6459;
+}
+
+.upload-status__summary { margin: 18px 0 12px; }
+.upload-status__count {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-weight: 800;
+}
+
+.upload-status__count > span { color: #28583e; }
+.upload-status--paused .upload-status__count > span { color: #804020; }
+.upload-status__meter { display: flex; margin-top: 9px; }
+.upload-status__meter > span {
+  flex: 1;
+  height: 9px;
+  border-radius: 9px;
+  background: #dadfd5;
+}
+
+.upload-status--paused .upload-status__meter > span:not(.confirmed) {
+  background: repeating-linear-gradient(125deg, #efa56b 0 6px, #ffdfbf 6px 12px);
+}
+
+.upload-status__meter > .confirmed { background: #327448; }
+.upload-status__preview {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.upload-status__thumb {
+  position: relative;
+  flex: 0 1 100%;
+  max-width: 50%;
+  aspect-ratio: 1.2;
+  overflow: hidden;
+  border-radius: 15px;
+  background: #e5e8dc;
+}
+
+.upload-status__thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.upload-status__thumb > span {
+  right: 6px;
+  bottom: 6px;
+  width: 29px;
+  height: 29px;
+  border: 2px solid white;
+  background: #ffddba;
+  color: #804020;
+}
+
+.upload-status__thumb > .confirmed { background: var(--green); color: white; }
+
+.upload-status__note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px;
+  border-radius: 16px;
+  background: #dfeddf;
+}
+
+.upload-status__note strong { display: block; font-weight: 800; }
+.upload-status--paused .upload-status__note { background: #ffeadb; color: #773d22; }
+.upload-status__detail { margin: 12px 1px 0; color: #4a6459; line-height: 1.36; }
+.upload-status .notice.error { margin: 0; font-size: 1rem; }
+
+.upload-status__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  margin-top: auto;
+  padding-top: 15px;
+}
+
+.upload-status__actions .button {
+  min-height: 53px;
+  border-radius: 16px;
+  font-size: 1.0625rem;
+  padding: 12px;
+}
+
+.upload-status__actions .button.secondary { border-color: #94ad9c; }
+.upload-status__links { display: flex; align-items: center; justify-content: space-around; gap: 9px; }
+.upload-status__actions .text-button {
+  min-height: 46px;
+  padding: 3px;
+  justify-content: center;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-size: 1rem;
+}
+
+.pending-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.pending-photos img {
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 45vh;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #e5e8dc;
+}
+
+@media (max-width: 375px) {
+  .upload-status h1 { font-size: 1.8125rem; }
+  .upload-status__links .text-button { font-size: 0.9375rem; }
+}
+
+@media (max-height: 740px) {
+  .upload-status__hero { height: 84px; width: 120px; }
+  .upload-status__hero .mascot { width: 100px; height: 100px; }
+  .upload-status__hero > span { width: 38px; height: 38px; }
+}

@@ -79,7 +79,7 @@ export default function HouseholdPhotos({ household, frameCount }) {
       <ErrorNotice error={actionError}/><div className="button-row"><Button className="secondary" disabled={acting} onClick={() => setBulkConfirm(false)}>{t('Annuler', 'Cancel')}</Button>
         <Button className="danger" busy={acting} onClick={removeSelection}>{t('Confirmer le retrait de ce foyer', 'Confirm removal from this household')}</Button></div>
     </Modal>}
-    {selected && <Modal title={selected.caption || t('Un beau moment', 'A lovely moment')} onClose={close} wide>
+    {selected && <Modal title={t('Un beau moment', 'A lovely moment')} onClose={close} wide>
       <div className="detail-photo"><PrivateImage photo={selected} full moderation/></div>
       <p className="muted">{selected.ownerName} · <DateLabel value={selected.createdAt}/></p>
       <p><strong>{t('Foyer sélectionné : ', 'Selected household: ')}{household.name}</strong></p>

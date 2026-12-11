@@ -4,7 +4,8 @@ import { webcrypto } from 'node:crypto';
 import { installationEnvironment, rememberInvitation, pendingInvitation, installationProof, canAutomaticallyConnect } from '../web/src/installation.js';
 const memory = () => { const values = new Map(); return { getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k) }; };
 test('installation : navigateur, iPhone, iPad, Android, messagerie et icône autonome', () => {
-  assert.deepEqual(installationEnvironment({ userAgent: 'iPhone Safari', standalone: true }), { ios: true, embedded: false, standalone: true });
+  assert.deepEqual(installationEnvironment({ userAgent: 'iPhone Safari', standalone: true }), { ios: true, android: false, embedded: false, standalone: true });
+  assert.equal(installationEnvironment({ userAgent: 'Android Chrome' }).android, true);
   assert.equal(installationEnvironment({ platform: 'MacIntel', maxTouchPoints: 5 }).ios, true);
   assert.equal(installationEnvironment({ userAgent: 'Android Chrome wv' }).embedded, true);
   assert.equal(installationEnvironment({ userAgent: 'iPhone [FBAN/Messenger;FBAV/1]' }).embedded, true);
@@ -34,4 +35,26 @@ test('le lien reste dans la session pour une reprise, puis est retiré à expira
   assert.equal(pendingInvitation(store, 100), null);
   rememberInvitation(store, token); rememberInvitation(store, null);
   assert.equal(pendingInvitation(store), null);
+});
+
+test('une invitation ouverte dans l’icône attend la vérification du prénom, même si le transfert avait été préparé', () => {
+  const state = { flow: { installApproved: true, expiresAt: 100 }, standalone: true, now: 99 };
+  assert.equal(canAutomaticallyConnect(state), true);
+  assert.equal(canAutomaticallyConnect({ ...state, invitation: 'A'.repeat(43) }), false);
+  assert.equal(canAutomaticallyConnect({ ...state, now: 100 }), false);
+});
+
+test('les navigateurs intégrés proposent de sortir de la messagerie, sans confondre Chrome et Safari', () => {
+  for (const userAgent of ['iPhone [FB_IAB/1]', 'Android BytedanceWebview', 'Android TikTok']) {
+    assert.equal(installationEnvironment({ userAgent }).embedded, true);
+  }
+  for (const userAgent of ['Android Mobile Chrome', 'iPhone Safari']) {
+    assert.equal(installationEnvironment({ userAgent }).embedded, false);
+  }
+});
+
+test('le refus du stockage ne transforme pas la préparation en connexion', () => {
+  assert.doesNotThrow(() => rememberInvitation(null, 'A'.repeat(43)));
+  assert.equal(pendingInvitation(null), null);
+  assert.throws(() => installationProof(null, 'fictif', webcrypto), /installation_storage/);
 });

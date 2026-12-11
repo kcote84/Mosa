@@ -1,0 +1,99 @@
+.admin-overview {
+  max-width: 830px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+  --ao-moss: #dfedde;
+  --ao-ink: #455c52;
+}
+.ao-heading, .ao-refresh, .ao-person, .ao-shortcuts, .ao-device-count, .invite-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ao-heading .mascot { width: clamp(58px, 17vw, 88px); height: auto; flex-shrink: 0; }
+.ao-heading .eyebrow { color: #9b3a21; font-size: 13px; margin-bottom: 5px; }
+.ao-heading h1, .ao-overline h2, .ao-counts strong, .ao-title strong, .invite-identity strong {
+  font-family: Fredoka, 'Nunito Sans', sans-serif;
+  font-weight: 600;
+  letter-spacing: -.025em;
+  margin: 0;
+}
+.ao-heading h1 { font-size: clamp(28px, 7.4vw, 40px); }
+.ao-refresh { font-size: 14px; color: var(--ao-ink); margin: 2px 0 10px; }
+.ao-refresh button.text-button, .ao-person button.text-button { flex-shrink: 0; min-height: 44px; gap: 6px; }
+.ao-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ao-counts > div { border-radius: 17px; display: grid; justify-items: center; padding: 14px 3px; background: var(--ao-moss); }
+.ao-counts > div:nth-child(2) { background: #ffe1cb; }
+.ao-counts > div:nth-child(3) { background: #dcece9; }
+.ao-counts span { font-size: 15px; font-weight: 800; margin: 5px 0 3px; }
+.ao-counts strong { font-size: 29px; }
+.ao-counts small { font-size: 17px; color: var(--ao-ink); }
+.ao-key { text-align: center; font-size: 14px; margin: 5px 0 14px; color: var(--ao-ink); }
+.ao-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.34fr); gap: 10px; }
+.ao-actions .button { min-height: 51px; padding: 10px 6px; gap: 7px; }
+.ao-actions .button svg { flex-shrink: 0; }
+.ao-overline { border-top: 1px solid #dddccf; padding-top: 20px; margin-top: 22px; }
+.ao-overline h2 { font-size: 24px; }
+.ao-overline p, .ao-help { font-size: 15px; color: var(--ao-ink); line-height: 1.45; margin: 6px 0 14px; }
+.ao-filter { display: flex; padding: 4px; border-radius: 14px; background: #e9ecdf; margin-bottom: 14px; }
+.ao-filter button { flex: 1; border: 0; border-radius: 11px; background: none; color: var(--green); font-size: 16px; font-weight: 800; min-height: 44px; }
+.ao-filter button[aria-pressed="true"] { background: var(--white); box-shadow: 0 2px 4px #173e311a; }
+.ao-homes { display: grid; gap: 10px; }
+.ao-home { background: var(--white); border: 1px solid #d8dfd4; border-radius: 18px; }
+.ao-home summary {
+  list-style: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  cursor: pointer;
+  border-radius: inherit;
+}
+.ao-home summary::-webkit-details-marker { display: none; }
+.ao-home[open] .ao-arrow { transform: rotate(180deg); }
+.ao-dot, .invite-identity > svg {
+  display: grid;
+  place-items: center;
+  width: 41px;
+  height: 41px;
+  border-radius: 50%;
+  background: var(--ao-moss);
+}
+.ao-dot.review { background: #ffe3ce; color: #9b3a21; }
+.ao-dot.paused { background: #efefe8; color: var(--ao-ink); }
+.ao-title, .ao-frame > div, .invite-identity div { display: grid; gap: 3px; }
+.ao-title strong { font-size: 19px; }
+.ao-title > span, .ao-frame span, .ao-person > span + span { font-size: 15px; color: var(--ao-ink); }
+.ao-device-count { font-size: 15px; gap: 5px; font-weight: 800; }
+.ao-alt { position: absolute; height: 1px; width: 1px; clip-path: inset(50%); overflow: hidden; }
+.ao-info { border-top: 1px solid var(--line); padding: 0 15px 10px; }
+.ao-frame { display: flex; gap: 10px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+.ao-frame > svg { flex-shrink: 0; }
+.ao-info h3, .ao-info p { font-size: 17px; margin: 14px 0 4px; }
+.ao-person { min-height: 44px; }
+.ao-notice { color: #96351c; }
+.ao-help { margin-top: 14px; }
+.ao-shortcuts { flex-wrap: wrap; justify-content: flex-start; gap: 4px 18px; border-top: 1px solid var(--line); padding-top: 8px; }
+.invite-flow { display: grid; gap: 14px; overflow-wrap: anywhere; }
+.invite-flow p, .modal .invite-flow label { margin: 0; font-size: 16px; line-height: 1.45; }
+.invite-flow select { font-size: 16px; max-width: 100%; text-overflow: ellipsis; }
+.invite-flow > *, .invite-flow label { min-width: 0; }
+.invite-identity { justify-content: flex-start; padding: 13px; border-radius: 16px; background: #dfedde; }
+.invite-identity > svg { flex-shrink: 0; background: var(--white); padding: 9px; }
+.invite-identity strong { font-size: 23px; }
+.invite-flow summary { min-height: 44px; padding: 12px 0; font-weight: 800; cursor: pointer; }
+.invite-flow .invite-url { font-size: 16px; }
+.invite-flow .invite-qr { margin-top: 12px; }
+.invite-flow .notice { margin: 0; }
+.household-card .member-name, .household-title > div, .admin-frame > div { min-width: 0; overflow-wrap: anywhere; }
+.household-card .member-row .icon-button { width: 44px; height: 44px; }
+.household-card .admin-frame small { font-size: 13px; color: #455c52; }
+@media (max-width: 365px) {
+  .ao-home summary { padding: 12px 9px; gap: 7px; }
+  .ao-actions .button { font-size: 15px; }
+  .ao-refresh { font-size: 13px; }
+  .ao-filter button { padding: 5px; font-size: 15px; }
+  .ao-counts span { font-size: 14px; }
+}

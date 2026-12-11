@@ -9,6 +9,14 @@ test('une invitation collée se connecte dans la même app, avec espaces ou doma
   assert.equal(invitationUrl(origin, token), `${origin}/connexion/#invitation=${token}`);
   assert.equal(invitationFromInput(invitationUrl(origin, token), origin), token);
 });
+test('le message complet est accepté avec un seul lien personnel sans ambiguïté', () => {
+  const link = invitationUrl(origin, token);
+  assert.equal(invitationFromInput('Allô ! Voici ton invitation Mosa.\n' + link + '.', origin), token);
+  for (const text of [link + ' ' + link, link + '&invitation=' + token, 'https://example.org/ ' + link,
+    'Message avec une autre adresse https://example.org/#invitation=' + token]) {
+    assert.throws(() => invitationFromInput(text, origin), /paste_invitation/);
+  }
+});
 test('liens étrangers, incomplets et adresses trompeuses refusés', () => {
   for (const value of [origin, '', 'un message', `${origin}.example.com/#invitation=${token}`, `https://user@${new URL(origin).host}/#invitation=${token}`, `https://example.com/#invitation=${token}`, `${origin}/#invitation=short`]) {
     assert.throws(() => invitationFromInput(value, origin), /paste_invitation/);
